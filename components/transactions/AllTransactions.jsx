@@ -7,7 +7,7 @@ import { useTheme } from "../../context/ThemeContext";
 import { themeConfig } from "../../utils/ThemeConfig";
 import api from "../../utils/api";
 import { motion } from "framer-motion";
-import { formatDistanceToNow, format } from "date-fns";
+import { formatDistanceToNow } from "date-fns";
 import {
   Search,
   Loader2,
@@ -24,7 +24,7 @@ import {
   Eye,
   RefreshCw,
   Receipt,
-  Undo2,
+  XCircle,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -38,7 +38,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -405,6 +404,8 @@ export default function AllTransactionsPage() {
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewHtml, setPreviewHtml] = useState("");
   const [previewTitle, setPreviewTitle] = useState("");
+
+  // ---- cancel payment dialog state ----
   const [reverseOpen, setReverseOpen] = useState(false);
   const [reverseTarget, setReverseTarget] = useState(null);
   const [reverseReason, setReverseReason] = useState("");
@@ -493,10 +494,7 @@ export default function AllTransactionsPage() {
   const list = isVendorTab
     ? processedVendorPayments
     : processedCustomerPayments;
-  const total = isVendorTab ? vendorTotal : customerTotal;
-  const count = isVendorTab ? vendorCount : customerCount;
 
-  // reset to page 1 whenever the underlying list changes shape
   const totalPages = Math.max(1, Math.ceil(list.length / limit));
   const pagedList = list.slice((page - 1) * limit, page * limit);
 
@@ -659,6 +657,9 @@ export default function AllTransactionsPage() {
     }
   };
 
+  // -------------------------------
+  // Cancel payment (customer + vendor)
+  // -------------------------------
   const openReverseDialog = (item) => {
     setReverseTarget(item);
     setReverseReason("");
@@ -679,30 +680,30 @@ export default function AllTransactionsPage() {
       return;
     }
 
+    const isVendorReverse = Boolean(reverseTarget?.purchase);
+    const url = isVendorReverse
+      ? `/purchase/payment/${reverseTarget._id}/reverse`
+      : `/invoice/payment/${reverseTarget._id}/reverse`;
+
     setReversing(true);
     try {
-      const res = await api.put(
-        `/invoice/payment/${reverseTarget._id}/reverse`,
-        {
-          reason,
-        },
-      );
+      const res = await api.put(url, { reason });
 
       if (res?.success || res?.data?.success) {
-        toast.success("Payment reversed. Invoice due amount updated.");
+        toast.success("Payment cancelled successfully.");
         setReverseOpen(false);
         setReverseTarget(null);
         setReverseReason("");
-        await refetchCustomers();
+        await (isVendorReverse ? refetchVendors() : refetchCustomers());
       } else {
-        throw new Error(res?.message || res?.data?.message || "Reverse failed");
+        throw new Error(res?.message || res?.data?.message || "Cancel failed");
       }
     } catch (error) {
       toast.error(
         error.response?.data?.errors?.[0]?.message ||
           error.response?.data?.message ||
           error.message ||
-          "Failed to reverse payment.",
+          "Failed to cancel payment.",
       );
     } finally {
       setReversing(false);
@@ -726,6 +727,8 @@ export default function AllTransactionsPage() {
       handleFilterChange(chip.key);
     }
   };
+
+  const isVendorDialog = Boolean(reverseTarget?.purchase);
 
   return (
     <div className={`min-h-screen p-3 md:p-4 ${currentTheme.background}`}>
@@ -952,7 +955,7 @@ export default function AllTransactionsPage() {
                         <span
                           title={
                             item.status === "cancelled"
-                              ? item.cancelReason || "Reversed"
+                              ? item.cancelReason || "Cancelled"
                               : undefined
                           }
                           className="text-[11px] font-bold px-2 py-0.5 rounded-full border uppercase"
@@ -998,19 +1001,20 @@ export default function AllTransactionsPage() {
                             <Eye className="w-4 h-4" />
                           </Button>
 
-                          {/* Reverse: sudhu customer tab + completed payment */}
-                          {!isVendorTab &&
-                            item.status === "completed" &&
-                            item.invoice?._id &&
-                            Number(item.amount) > 0 && (
+                          {/* Cancel payment: customer + vendor, already cancelled na hole */}
+                          {item.status !== "cancelled" &&
+                            Number(item.amount) > 0 &&
+                            (isVendorTab
+                              ? item.purchase?._id
+                              : item.invoice?._id) && (
                               <Button
                                 variant="ghost"
                                 size="sm"
                                 className="h-7 w-7 p-0 text-red-600 hover:text-red-700 hover:bg-red-50"
-                                title="Reverse payment"
+                                title="Cancel payment"
                                 onClick={() => openReverseDialog(item)}
                               >
-                                <Undo2 className="w-4 h-4" />
+                                <XCircle className="w-4 h-4" />
                               </Button>
                             )}
                         </div>
@@ -1085,67 +1089,33 @@ export default function AllTransactionsPage() {
           )}
         </DialogContent>
       </Dialog>
-      {/* Reverse Payment Dialog */}
+
+      {/* Cancel Payment Dialog — short & simple */}
       <Dialog
         open={reverseOpen}
         onOpenChange={(open) => !open && closeReverseDialog()}
       >
-        <DialogContent className="sm:max-w-[440px]">
+        <DialogContent className="sm:max-w-[420px]">
           <DialogHeader>
-            <DialogTitle>Reverse Payment</DialogTitle>
+            <DialogTitle>Cancel Payment</DialogTitle>
             <DialogDescription>
-              Use this if a payment was entered by mistake. The invoice due
-              amount will be restored automatically.
+              Cancel {formatAmount(reverseTarget?.amount)} and restore{" "}
+              {isVendorDialog ? "purchase" : "invoice"} dues.
             </DialogDescription>
           </DialogHeader>
 
-          {reverseTarget && (
-            <div className="space-y-4">
-              <div className="rounded-xl bg-slate-50 border border-slate-100 p-3.5 space-y-1.5 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Invoice</span>
-                  <span className="font-medium text-slate-800">
-                    {reverseTarget.invoice?.invoiceNumber || "N/A"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Method</span>
-                  <span className="font-medium text-slate-800 capitalize">
-                    {reverseTarget.paymentMethod || "—"}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-500">Amount to reverse</span>
-                  <span className="font-bold text-red-600">
-                    {formatAmount(reverseTarget.amount)}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 pt-1">
-                  Invoice due will increase by{" "}
-                  {formatAmount(reverseTarget.amount)}. You can then receive the
-                  correct amount again.
-                </p>
-              </div>
-
-              <div>
-                <Label htmlFor="reverse-reason">Reason *</Label>
-                <Textarea
-                  id="reverse-reason"
-                  value={reverseReason}
-                  onChange={(e) =>
-                    setReverseReason(e.target.value.slice(0, 200))
-                  }
-                  placeholder="e.g. Entered 1000 instead of 100"
-                  rows={3}
-                  className="mt-1"
-                  disabled={reversing}
-                />
-                <p className="text-xs text-slate-400 mt-1 text-right">
-                  {reverseReason.length}/200
-                </p>
-              </div>
-            </div>
-          )}
+          <div>
+            <Textarea
+              value={reverseReason}
+              onChange={(e) => setReverseReason(e.target.value.slice(0, 200))}
+              placeholder="Reason *"
+              rows={3}
+              disabled={reversing}
+            />
+            <p className="text-xs text-slate-400 mt-1 text-right">
+              {reverseReason.length}/200
+            </p>
+          </div>
 
           <DialogFooter>
             <Button
@@ -1153,7 +1123,7 @@ export default function AllTransactionsPage() {
               onClick={closeReverseDialog}
               disabled={reversing}
             >
-              Cancel
+              Close
             </Button>
             <Button
               variant="destructive"
@@ -1163,9 +1133,9 @@ export default function AllTransactionsPage() {
               {reversing ? (
                 <Loader2 className="w-4 h-4 mr-2 animate-spin" />
               ) : (
-                <Undo2 className="w-4 h-4 mr-2" />
+                <XCircle className="w-4 h-4 mr-2" />
               )}
-              Reverse Payment
+              Cancel Payment
             </Button>
           </DialogFooter>
         </DialogContent>
