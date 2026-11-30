@@ -24,6 +24,7 @@ import {
   Ban,
   Eye,
   ChefHat,
+  Wallet,
 } from "lucide-react";
 
 import api from "../../utils/api";
@@ -67,6 +68,7 @@ import {
   generateKOTESCPOS,
 } from "../../utils/generateThermalKOT";
 import { generateInvoicePdfBlob } from "../../utils/invoicePdf";
+import PaymentTransactionsPage from "./PaymentTransactionsPage";
 
 const statusStyles = {
   paid: "bg-green-600 text-white",
@@ -129,6 +131,7 @@ export default function InvoiceListPage({
   const [isSavingPrintPref, setIsSavingPrintPref] = useState(false);
   const previewParamsRef = useRef(null);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [viewingPayments, setViewingPayments] = useState(null);
 
   const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -902,6 +905,20 @@ export default function InvoiceListPage({
     }
   };
 
+  if (viewingPayments) {
+    return (
+      <PaymentTransactionsPage
+        type="invoice"
+        recordId={viewingPayments.id}
+        recordNumber={viewingPayments.number}
+        onBack={() => {
+          setViewingPayments(null);
+          fetchInvoices(); // payment cancel hole status refresh hobe
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen p-3 md:p-4 bg-slate-50">
       {/* Header */}
@@ -1029,7 +1046,7 @@ export default function InvoiceListPage({
                     Status
                   </th>
                   <th className="text-right font-semibold px-3 py-2">Amount</th>
-                  <th className="text-center font-semibold px-3 py-2 w-20">
+                  <th className="text-center font-semibold px-3 py-2 w-28">
                     Action
                   </th>
                 </tr>
@@ -1103,21 +1120,35 @@ export default function InvoiceListPage({
                       className="px-3 py-2 text-center align-middle whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        className="h-8 px-3 text-sm"
-                        onClick={() => onEditInvoice(inv._id)}
-                      >
-                        {previewLoadingId === inv._id ? (
-                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                        ) : (
-                          <>
-                            <Pencil className="w-3.5 h-3.5 mr-1" />
-                            Edit
-                          </>
-                        )}
-                      </Button>
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          onClick={() =>
+                            setViewingPayments({
+                              id: inv._id,
+                              number: inv.invoiceNumber,
+                            })
+                          }
+                          title="Payment Transactions"
+                          className="flex items-center justify-center w-8 h-8 rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors"
+                        >
+                          <Wallet className="w-3.5 h-3.5" />
+                        </button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-8 px-3 text-sm"
+                          onClick={() => onEditInvoice(inv._id)}
+                        >
+                          {previewLoadingId === inv._id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <>
+                              <Pencil className="w-3.5 h-3.5 mr-1" />
+                              Edit
+                            </>
+                          )}
+                        </Button>
+                      </div>
                     </td>
                   </tr>
                 ))}

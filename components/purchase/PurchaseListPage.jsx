@@ -23,6 +23,7 @@ import {
   Download,
   Ban,
   ShieldAlert,
+  Wallet,
 } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -54,6 +55,7 @@ import api from "../../utils/api";
 import { useAuth } from "../../context/AuthContext";
 
 import { generatePurchaseHTML } from "../../utils/purchaseTemplate";
+import PaymentTransactionsPage from "./PaymentTransactionsPage";
 
 function PermissionDeniedModal({ open, onOpenChange, action }) {
   return (
@@ -130,6 +132,7 @@ export default function PurchaseListPage({
   const [activePreviewStatus, setActivePreviewStatus] = useState("active");
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
+  const [viewingPayments, setViewingPayments] = useState(null); // { id, number }
 
   const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -653,6 +656,20 @@ export default function PurchaseListPage({
     }
   };
 
+  if (viewingPayments) {
+    return (
+      <PaymentTransactionsPage
+        type="purchase"
+        recordId={viewingPayments.id}
+        recordNumber={viewingPayments.number}
+        onBack={() => {
+          setViewingPayments(null);
+          fetchPurchases();
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen p-3 md:p-4 bg-slate-50">
       {/* Header */}
@@ -778,11 +795,9 @@ export default function PurchaseListPage({
                     Status
                   </th>
                   <th className="text-right font-semibold px-3 py-2">Amount</th>
-                  {canEditPurchases && (
-                    <th className="text-center font-semibold px-3 py-2 w-20">
-                      Action
-                    </th>
-                  )}
+                  <th className="text-center font-semibold px-3 py-2 w-28">
+                    Action
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -850,28 +865,42 @@ export default function PurchaseListPage({
                       </span>
                     </td>
 
-                    {canEditPurchases && (
-                      <td
-                        className="px-3 py-2 text-center align-middle whitespace-nowrap"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 px-3 text-sm"
-                          onClick={() => onEditPurchase(p._id)}
+                    <td
+                      className="px-3 py-2 text-center align-middle whitespace-nowrap"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center justify-center gap-1.5">
+                        <button
+                          onClick={() =>
+                            setViewingPayments({
+                              id: p._id,
+                              number: p.invoiceNumber,
+                            })
+                          }
+                          title="Payment Transactions"
+                          className="flex items-center justify-center w-8 h-8 rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors"
                         >
-                          {previewLoadingId === p._id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <>
-                              <Pencil className="w-3.5 h-3.5 mr-1" />
-                              Edit
-                            </>
-                          )}
-                        </Button>
-                      </td>
-                    )}
+                          <Wallet className="w-3.5 h-3.5" />
+                        </button>
+                        {canEditPurchases && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 px-3 text-sm"
+                            onClick={() => onEditPurchase(p._id)}
+                          >
+                            {previewLoadingId === p._id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <>
+                                <Pencil className="w-3.5 h-3.5 mr-1" />
+                                Edit
+                              </>
+                            )}
+                          </Button>
+                        )}
+                      </div>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -1028,6 +1057,13 @@ export default function PurchaseListPage({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {/* Permission denied modal */}
+      <PermissionDeniedModal
+        open={showPermissionDenied}
+        onOpenChange={setShowPermissionDenied}
+        action={deniedAction}
+      />
     </div>
   );
 }
