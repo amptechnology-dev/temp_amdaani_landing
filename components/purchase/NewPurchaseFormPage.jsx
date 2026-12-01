@@ -922,6 +922,7 @@ export default function NewPurchaseFormPage({
   const [editingCartItem, setEditingCartItem] = useState(null);
   const [fetchingItemId, setFetchingItemId] = useState(null);
   const [quickReceivedAmount, setQuickReceivedAmount] = useState("");
+  const [isEditingReceived, setIsEditingReceived] = useState(false);
   const [remarksModalOpen, setRemarksModalOpen] = useState(false);
   // NEW: controls the "Vendor Required" popup shown when partial payment
   // is attempted without a vendor selected/entered.
@@ -1069,17 +1070,30 @@ export default function NewPurchaseFormPage({
     vendorForm.name?.trim() || vendorForm.mobile?.trim(),
   );
 
+  const handleQuickReceivedFocus = (e) => {
+    if (!hasCustomer) {
+      e.target.blur();
+      setShowCustomerRequiredModal(true);
+      return;
+    }
+    setIsEditingReceived(true);
+    setQuickReceivedAmount(paidAmount ? String(paidAmount) : "");
+    e.target.select();
+  };
+
   const handleQuickReceivedChange = (e) => {
     let v = e.target.value.replace(/[^\d.]/g, "");
     const parts = v.split(".");
     if (parts.length > 2) v = parts[0] + "." + parts.slice(1).join("");
-    setQuickReceivedAmount(v);
+    if (Number(v) > grandTotal) v = String(grandTotal);
+
+    setQuickReceivedAmount(v); // "" hole o thakbe, fallback hobe na
+    setPaidAmount(Number(v) || 0); // empty = 0 paid
   };
 
   const handleQuickReceivedBlur = () => {
-    const n = Math.min(Number(quickReceivedAmount) || 0, grandTotal);
-    setPaidAmount(n);
-    setQuickReceivedAmount(n > 0 ? String(n) : "");
+    setIsEditingReceived(false);
+    setQuickReceivedAmount("");
   };
 
   const handleAddRow = (product) => {
@@ -1784,16 +1798,14 @@ export default function NewPurchaseFormPage({
                         </label>
                         <input
                           value={
-                            quickReceivedAmount ||
-                            (paidAmount ? String(paidAmount) : "")
+                            isEditingReceived
+                              ? quickReceivedAmount
+                              : paidAmount
+                                ? String(paidAmount)
+                                : ""
                           }
                           onChange={handleQuickReceivedChange}
-                          onFocus={(e) => {
-                            if (!hasCustomer) {
-                              e.target.blur();
-                              setShowCustomerRequiredModal(true);
-                            }
-                          }}
+                          onFocus={handleQuickReceivedFocus}
                           onBlur={handleQuickReceivedBlur}
                           readOnly={!hasCustomer}
                           inputMode="decimal"
@@ -1999,7 +2011,7 @@ export default function NewPurchaseFormPage({
 
         {/* Purchase Summary — Preview + Create only */}
         <Card className="rounded-2xl border-slate-200 shadow-md overflow-hidden ring-1 ring-blue-100">
-          <CardContent className="pt-4">
+          <CardContent className="pt-4 blue-primary-btn">
             <PurchaseSummary
               discount={discount}
               setDiscount={setDiscount}
@@ -2062,6 +2074,13 @@ export default function NewPurchaseFormPage({
         .no-scrollbar {
           -ms-overflow-style: none;
           scrollbar-width: none;
+        }
+        .blue-primary-btn button.bg-primary {
+          background-color: #2563eb !important;
+          color: #fff !important;
+        }
+        .blue-primary-btn button.bg-primary:hover:not(:disabled) {
+          background-color: #1d4ed8 !important;
         }
       `}</style>
     </div>

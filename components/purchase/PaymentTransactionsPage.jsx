@@ -3,16 +3,17 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { format, startOfToday, startOfWeek, startOfMonth } from "date-fns";
 import { toast } from "sonner";
+import { motion } from "framer-motion";
 import {
   ArrowLeft,
   Receipt,
   Truck,
-  ArrowDownCircle,
-  ArrowUpCircle,
   Calendar,
   Loader2,
   WalletCards,
   XCircle,
+  RefreshCw,
+  FileText,
   CreditCard,
   Smartphone,
   Landmark,
@@ -21,6 +22,8 @@ import {
 } from "lucide-react";
 import api from "../../utils/api";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -61,12 +64,12 @@ const MODE_CONFIG = {
     reverseUrl: (txId) => `/invoice/payment/${txId}/reverse`,
     partyKey: "customerName",
     numberLabel: "Invoice",
-    totalLabel: "Total",
     flowLabel: "Received",
     icon: Receipt,
-    HeaderIcon: ArrowDownCircle,
-    color: "#10b981",
-    bg: "#ecfdf5",
+    color: "#059669",
+    softBg: "bg-emerald-50",
+    softBorder: "border-emerald-100",
+    softText: "text-emerald-500",
     sign: "+",
     dueWord: "invoice",
   },
@@ -78,12 +81,12 @@ const MODE_CONFIG = {
     reverseUrl: (txId) => `/purchase/payment/${txId}/reverse`,
     partyKey: "vendorName",
     numberLabel: "Purchase",
-    totalLabel: "Total",
     flowLabel: "Paid",
     icon: Truck,
-    HeaderIcon: ArrowUpCircle,
-    color: "#ef4444",
-    bg: "#fef2f2",
+    color: "#DC2626",
+    softBg: "bg-red-50",
+    softBorder: "border-red-100",
+    softText: "text-red-400",
     sign: "-",
     dueWord: "purchase",
   },
@@ -92,6 +95,7 @@ const MODE_CONFIG = {
 const PAYMENT_ICONS = {
   card: CreditCard,
   upi: Smartphone,
+  bank_transfer: Landmark,
   "bank transfer": Landmark,
   cash: Banknote,
 };
@@ -114,6 +118,9 @@ const getStatusColor = (status) => {
 const formatAmount = (amount) =>
   `₹${Number(amount || 0).toLocaleString("en-IN")}`;
 
+const formatDateTime = (d) =>
+  d ? format(new Date(d), "dd MMM yy, hh:mm a") : "—";
+
 /**
  * Props:
  *  - type: "invoice" | "purchase"
@@ -128,13 +135,13 @@ export default function PaymentTransactionsPage({
   onBack,
 }) {
   const cfg = MODE_CONFIG[type] || MODE_CONFIG.invoice;
-  const HeaderIcon = cfg.HeaderIcon;
   const RecordIcon = cfg.icon;
 
   const [doc, setDoc] = useState(null);
   const [isFetchingDoc, setIsFetchingDoc] = useState(true);
   const [transactions, setTransactions] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [activeDateFilter, setActiveDateFilter] = useState("all");
 
   // cancel payment dialog
@@ -187,12 +194,28 @@ export default function PaymentTransactionsPage({
     fetchTransactions();
   }, [fetchTransactions]);
 
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await Promise.all([fetchDoc(), fetchTransactions()]);
+    setRefreshing(false);
+  };
+
   const filtered = useMemo(() => {
     const start = getStartDate(activeDateFilter);
     return transactions
       .filter((t) => !start || new Date(t.createdAt) >= start)
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   }, [transactions, activeDateFilter]);
+
+  // summary stats (filtered list er upor based)
+  const stats = useMemo(() => {
+    const active = filtered.filter((t) => t.status !== "cancelled");
+    return {
+      totalAmount: active.reduce((sum, t) => sum + Number(t.amount || 0), 0),
+      paymentCount: active.length,
+      cancelledCount: filtered.length - active.length,
+    };
+  }, [filtered]);
 
   // ---- cancel payment ----
   const openReverseDialog = (item) => {
@@ -241,106 +264,168 @@ export default function PaymentTransactionsPage({
   const isDocCancelled = (doc?.status || "").toLowerCase() === "cancelled";
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <div className="max-w-4xl mx-auto p-4 sm:p-6 space-y-4">
-        {/* Header */}
-        <div className="flex items-center gap-3">
+    <div className="min-h-screen w-full bg-slate-50">
+      <div className="w-full max-w-[1600px] mx-auto p-4 lg:p-6 space-y-4">
+        {/* ---------------- TOP BAR ---------------- */}
+        <div className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <Button variant="outline" size="sm" onClick={onBack}>
+              <ArrowLeft className="w-4 h-4 mr-2" />
+              Back
+            </Button>
+            <div className="min-w-0">
+              <h1 className="text-xl lg:text-2xl font-bold leading-tight text-slate-900">
+                {cfg.title}
+              </h1>
+              <p className="text-sm text-slate-500 hidden sm:block">
+                {cfg.subtitle}
+              </p>
+            </div>
+          </div>
           <Button
             variant="outline"
-            size="icon"
-            onClick={onBack}
-            className="rounded-full h-9 w-9 shrink-0"
+            size="sm"
+            onClick={onRefresh}
+            disabled={refreshing}
           >
-            <ArrowLeft className="w-4 h-4" />
+            <RefreshCw
+              className={`w-4 h-4 mr-2 ${refreshing ? "animate-spin" : ""}`}
+            />
+            Refresh
           </Button>
-          <div>
-            <h1 className="text-lg font-bold text-slate-900">{cfg.title}</h1>
-            <p className="text-xs text-slate-400">{cfg.subtitle}</p>
-          </div>
         </div>
 
-        {/* Overview card — Total − Paid = Due */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4">
-          <div className="flex items-center justify-between gap-4 flex-wrap">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-9 h-9 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
-                <RecordIcon className="w-4 h-4 text-blue-600" />
-              </span>
-              <div className="min-w-0">
-                <p className="font-semibold text-slate-800 truncate">
-                  {cfg.numberLabel} #{doc?.invoiceNumber || recordNumber || "..."}
-                </p>
-                <p className="text-xs text-slate-400 truncate">
-                  {doc?.[cfg.partyKey] || "—"}
-                  {isDocCancelled && (
-                    <span className="ml-2 text-red-500 font-semibold">
-                      (Cancelled)
-                    </span>
-                  )}
-                </p>
-              </div>
+        {/* ---------------- SUMMARY STRIP ---------------- */}
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 lg:p-5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4"
+        >
+          {/* Record info */}
+          <div className="flex items-center gap-4 min-w-0">
+            <div className="w-14 h-14 rounded-full bg-blue-50 flex items-center justify-center shrink-0">
+              <RecordIcon className="w-6 h-6 text-blue-600" />
             </div>
+            <div className="min-w-0">
+              <h2 className="text-xl font-bold truncate text-slate-900">
+                {cfg.numberLabel} #
+                {doc?.invoiceNumber || recordNumber || "..."}
+              </h2>
+              <p className="text-sm text-slate-500 mt-0.5 truncate capitalize">
+                {doc?.[cfg.partyKey] || "—"}
+                {isDocCancelled && (
+                  <span className="ml-2 text-red-500 font-semibold">
+                    (Cancelled)
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
 
-            <div className="text-right">
+          {/* Stat cards — Total / Paid / Due */}
+          <div className="grid grid-cols-3 gap-3 lg:min-w-[520px]">
+            <div className="rounded-xl bg-slate-50 border border-slate-100 px-4 py-2.5">
+              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">
+                Total
+              </p>
               {isFetchingDoc ? (
-                <Loader2 className="w-4 h-4 animate-spin text-slate-400 ml-auto" />
+                <Skeleton className="h-6 w-20 mt-1" />
               ) : (
-                <>
-                  <div className="flex items-center gap-1.5 justify-end">
-                    <span className="text-sm font-bold text-slate-700">
-                      {formatAmount(grandTotal)}
-                    </span>
-                    <span className="text-xs text-slate-400">−</span>
-                    <span className="text-sm font-semibold text-emerald-600">
-                      {formatAmount(amountPaid)}
-                    </span>
-                    <span className="text-xs text-slate-400">=</span>
-                    <span
-                      className={`text-base font-bold ${
-                        amountDue > 0 ? "text-red-600" : "text-emerald-600"
-                      }`}
-                    >
-                      {formatAmount(amountDue)}
-                    </span>
-                  </div>
-                  <p className="text-[11px] text-slate-400 mt-0.5">
-                    Total − {cfg.flowLabel} = Due
-                  </p>
-                </>
+                <p className="text-xl font-bold text-slate-800 leading-tight mt-0.5">
+                  {formatAmount(grandTotal)}
+                </p>
+              )}
+            </div>
+            <div
+              className={`rounded-xl border px-4 py-2.5 ${cfg.softBg} ${cfg.softBorder}`}
+            >
+              <p
+                className={`text-[11px] font-semibold uppercase tracking-wide ${cfg.softText}`}
+              >
+                {cfg.flowLabel}
+              </p>
+              {isFetchingDoc ? (
+                <Skeleton className="h-6 w-20 mt-1" />
+              ) : (
+                <p
+                  className="text-xl font-extrabold leading-tight mt-0.5"
+                  style={{ color: cfg.color }}
+                >
+                  {formatAmount(amountPaid)}
+                </p>
+              )}
+            </div>
+            <div className="rounded-xl bg-slate-50 border border-slate-100 px-4 py-2.5">
+              <p className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide">
+                Due
+              </p>
+              {isFetchingDoc ? (
+                <Skeleton className="h-6 w-20 mt-1" />
+              ) : (
+                <p
+                  className={`text-xl font-bold leading-tight mt-0.5 ${
+                    amountDue > 0 ? "text-red-600" : "text-emerald-600"
+                  }`}
+                >
+                  {formatAmount(amountDue)}
+                </p>
               )}
             </div>
           </div>
+        </motion.div>
+
+        {/* ---------------- DATE FILTERS ---------------- */}
+        <div className="flex gap-2 overflow-x-auto pb-1">
+          {DATE_FILTERS.map((f) => (
+            <button
+              key={f.value}
+              onClick={() => setActiveDateFilter(f.value)}
+              className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-colors ${
+                activeDateFilter === f.value
+                  ? "bg-blue-600 text-white border-blue-600"
+                  : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
         </div>
 
-        {/* Date filters */}
-        <div className="flex items-center justify-between gap-2 flex-wrap">
-          <div className="flex gap-2 overflow-x-auto pb-1">
-            {DATE_FILTERS.map((f) => (
-              <button
-                key={f.value}
-                onClick={() => setActiveDateFilter(f.value)}
-                className={`px-3 py-1.5 rounded-full text-xs font-medium whitespace-nowrap border transition-colors ${
-                  activeDateFilter === f.value
-                    ? "bg-blue-600 text-white border-blue-600"
-                    : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-                }`}
-              >
-                {f.label}
-              </button>
-            ))}
+        {/* ---------------- TRANSACTIONS TABLE ---------------- */}
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ delay: 0.05 }}
+          className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden"
+        >
+          <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50">
+            <h2 className="text-base font-semibold text-slate-700">
+              Payment Transactions
+            </h2>
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="bg-white">
+                <FileText className="w-3.5 h-3.5 mr-1.5" />
+                {filtered.length} total
+              </Badge>
+              {stats.cancelledCount > 0 && (
+                <Badge
+                  variant="outline"
+                  className="bg-white text-red-600 border-red-200"
+                >
+                  {stats.cancelledCount} cancelled
+                </Badge>
+              )}
+            </div>
           </div>
-        </div>
 
-        {/* Payments list */}
-        <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           {loading ? (
-            <div className="flex flex-col items-center justify-center py-16 text-slate-400">
+            <div className="flex flex-col items-center justify-center py-20 text-slate-400">
               <Loader2 className="w-6 h-6 animate-spin mb-2" />
               <p className="text-sm">Loading payments...</p>
             </div>
           ) : filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center px-6">
-              <WalletCards className="w-10 h-10 text-slate-200 mb-3" />
+            <div className="flex flex-col items-center justify-center py-20 text-center px-6">
+              <WalletCards className="w-12 h-12 text-slate-200 mb-3" />
               <p className="text-sm font-semibold text-slate-600">
                 No Payments
               </p>
@@ -354,97 +439,143 @@ export default function PaymentTransactionsPage({
               </p>
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
-              {filtered.map((item) => {
-                const PayIcon = getPaymentIcon(item.paymentMethod);
-                const status = getStatusColor(item.status);
-                const cancelled = item.status === "cancelled";
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide border-b border-slate-200">
+                    <th className="text-left font-semibold px-4 py-2.5 w-10">
+                      #
+                    </th>
+                    <th className="text-left font-semibold px-4 py-2.5">
+                      Method
+                    </th>
+                    <th className="text-left font-semibold px-4 py-2.5">
+                      {cfg.flowLabel} On
+                    </th>
+                    <th className="text-left font-semibold px-4 py-2.5">
+                      Note
+                    </th>
+                    <th className="text-left font-semibold px-4 py-2.5">
+                      Status
+                    </th>
+                    <th className="text-right font-semibold px-4 py-2.5">
+                      Amount
+                    </th>
+                    <th className="text-center font-semibold px-4 py-2.5 w-32">
+                      Action
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((item, index) => {
+                    const PayIcon = getPaymentIcon(item.paymentMethod);
+                    const status = getStatusColor(item.status);
+                    const cancelled = item.status === "cancelled";
+                    const noteText =
+                      cancelled && item.cancelReason
+                        ? `Cancel reason: ${item.cancelReason}`
+                        : item.remarks || item.note;
 
-                return (
-                  <div
-                    key={item._id}
-                    className="px-4 py-3 hover:bg-slate-50/60 transition-colors"
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex items-center gap-3 min-w-0">
-                        <span
-                          className="w-9 h-9 rounded-lg flex items-center justify-center shrink-0"
-                          style={{ backgroundColor: cfg.bg }}
-                        >
-                          <HeaderIcon
-                            className="w-4 h-4"
-                            style={{ color: cfg.color }}
-                          />
-                        </span>
-                        <div className="min-w-0">
-                          <p className="text-sm font-semibold text-slate-800 capitalize flex items-center gap-1.5">
-                            <PayIcon className="w-3.5 h-3.5 text-slate-500" />
-                            {item.paymentMethod || "Payment"}
-                          </p>
-                          <div className="flex items-center gap-1 mt-0.5">
-                            <Calendar className="w-3 h-3 text-slate-400" />
-                            <p className="text-[11px] text-slate-400">
-                              {item.createdAt
-                                ? format(
-                                    new Date(item.createdAt),
-                                    "dd MMM yy hh:mm a",
-                                  )
-                                : "—"}
-                            </p>
+                    return (
+                      <motion.tr
+                        key={item._id}
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ duration: 0.15, delay: index * 0.02 }}
+                        className={`border-b border-slate-100 hover:bg-blue-50/50 transition-colors ${
+                          index % 2 === 1 ? "bg-slate-50/40" : "bg-white"
+                        }`}
+                      >
+                        <td className="px-4 py-2.5 text-slate-400 align-middle">
+                          {index + 1}
+                        </td>
+
+                        <td className="px-4 py-2.5 align-middle whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1.5 text-slate-600 capitalize">
+                            <PayIcon className="w-3.5 h-3.5 text-slate-400" />
+                            {(item.paymentMethod || "payment").replace(
+                              "_",
+                              " ",
+                            )}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-2.5 align-middle whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5 text-slate-600">
+                            <Calendar className="w-3.5 h-3.5 text-slate-400" />
+                            {formatDateTime(item.createdAt)}
                           </div>
-                        </div>
-                      </div>
+                          {cancelled && item.cancelledAt && (
+                            <div className="flex items-center gap-1.5 text-[11px] text-red-500 mt-0.5">
+                              <XCircle className="w-3 h-3" />
+                              Cancelled: {formatDateTime(item.cancelledAt)}
+                            </div>
+                          )}
+                        </td>
 
-                      <div className="text-right shrink-0">
-                        <p
-                          className={`text-sm font-bold ${
-                            cancelled ? "line-through opacity-50" : ""
-                          }`}
-                          style={{ color: cfg.color }}
-                        >
-                          {cfg.sign}
-                          {formatAmount(item.amount)}
-                        </p>
-                        <span
-                          className="inline-block mt-0.5 text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase"
-                          style={{
-                            backgroundColor: status.bg,
-                            color: status.text,
-                            borderColor: status.border,
-                          }}
-                        >
-                          {item.status || "—"}
-                        </span>
-                      </div>
-                    </div>
+                        <td className="px-4 py-2.5 align-middle max-w-[260px]">
+                          {noteText ? (
+                            <span
+                              title={noteText}
+                              className={`block truncate text-xs ${
+                                cancelled ? "text-red-500" : "text-slate-500"
+                              }`}
+                            >
+                              {noteText}
+                            </span>
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
+                        </td>
 
-                    {(item.remarks || item.note || (cancelled && item.cancelReason)) && (
-                      <p className="text-[11px] text-slate-500 mt-1 ml-12 line-clamp-2">
-                        {cancelled && item.cancelReason
-                          ? `Cancel reason: ${item.cancelReason}`
-                          : item.remarks || item.note}
-                      </p>
-                    )}
+                        <td className="px-4 py-2.5 align-middle">
+                          <span
+                            className="inline-block text-[10px] font-bold px-2 py-0.5 rounded-full border uppercase"
+                            style={{
+                              backgroundColor: status.bg,
+                              color: status.text,
+                              borderColor: status.border,
+                            }}
+                          >
+                            {item.status || "—"}
+                          </span>
+                        </td>
 
-                    {!cancelled && Number(item.amount) > 0 && (
-                      <div className="mt-2 ml-12">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-2 text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
-                          onClick={() => openReverseDialog(item)}
-                        >
-                          <XCircle className="w-3.5 h-3.5 mr-1" />
-                          Cancel Payment
-                        </Button>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                        <td className="px-4 py-2.5 text-right align-middle whitespace-nowrap">
+                          <span
+                            className={`font-bold ${
+                              cancelled ? "line-through opacity-50" : ""
+                            }`}
+                            style={{ color: cfg.color }}
+                          >
+                            {cfg.sign}
+                            {formatAmount(item.amount)}
+                          </span>
+                        </td>
+
+                        <td className="px-4 py-2.5 text-center align-middle">
+                          {!cancelled && Number(item.amount) > 0 ? (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-8 px-2 text-xs text-red-600 hover:text-red-700 hover:bg-red-50"
+                              onClick={() => openReverseDialog(item)}
+                            >
+                              <XCircle className="w-3.5 h-3.5 mr-1" />
+                              Cancel
+                            </Button>
+                          ) : (
+                            <span className="text-slate-300">—</span>
+                          )}
+                        </td>
+                      </motion.tr>
+                    );
+                  })}
+                </tbody>
+              </table>
             </div>
           )}
-        </div>
+        </motion.div>
       </div>
 
       {/* Cancel Payment Dialog */}

@@ -574,6 +574,15 @@ export default function SalesFlow() {
         setStep("list");
         return;
       }
+
+      if (fullInvoice.isEditLocked) {
+        toast.error(
+          `Edit not allowed: ₹${fullInvoice.dueCollectedAmount} due payment has already been received on this invoice. Cancel the due payment(s) first.`,
+        );
+        setStep("list");
+        return;
+      }
+
       setEditInvoiceStoredata(buildEffectiveStoredata(fullInvoice, store));
 
       // ✅ DB-te discountType kokhono save hoy na, kintu discount value

@@ -70,6 +70,9 @@ import {
 import { generateInvoicePdfBlob } from "../../utils/invoicePdf";
 import PaymentTransactionsPage from "./PaymentTransactionsPage";
 
+const isLocked = (inv) =>
+  Boolean(inv?.isEditLocked) || Number(inv?.dueCollectedAmount) > 0;
+
 const statusStyles = {
   paid: "bg-green-600 text-white",
   partial: "bg-orange-500 text-white",
@@ -126,6 +129,7 @@ export default function InvoiceListPage({
 
   const [activePreviewId, setActivePreviewId] = useState(null);
   const [activePreviewStatus, setActivePreviewStatus] = useState("active");
+  const [activePreviewLocked, setActivePreviewLocked] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [activePreviewPageFormat, setActivePreviewPageFormat] = useState("a4");
   const [isSavingPrintPref, setIsSavingPrintPref] = useState(false);
@@ -316,6 +320,7 @@ export default function InvoiceListPage({
       const effectiveStoredata = buildEffectiveStoredata(doc, storedata);
 
       setActivePreviewStatus((doc.status || "active").toLowerCase());
+      setActivePreviewLocked(isLocked(doc));
 
       const rawItems = doc.items || doc.cartItems || [];
       const isGstDoc = doc.type === "gst";
@@ -932,7 +937,11 @@ export default function InvoiceListPage({
             <p className="text-sm text-slate-400">Manage your sales invoices</p>
           </div>
         </div>
-        <Button onClick={onCreateNew} size="sm" className="text-sm h-9 px-4">
+        <Button
+          onClick={onCreateNew}
+          size="sm"
+          className="text-sm h-9 px-4 bg-blue-600 hover:bg-blue-700 text-white"
+        >
           <Plus className="w-4 h-4 mr-1.5" />
           New Invoice
         </Button>
@@ -1022,7 +1031,11 @@ export default function InvoiceListPage({
                 : "Start by creating your first invoice."}
             </p>
             {!searchQuery && (
-              <Button onClick={onCreateNew} size="sm" className="text-sm h-9">
+              <Button
+                onClick={onCreateNew}
+                size="sm"
+                className="text-sm h-9 bg-blue-600 hover:bg-blue-700 text-white"
+              >
                 <Plus className="w-4 h-4 mr-1.5" />
                 New Invoice
               </Button>
@@ -1120,34 +1133,44 @@ export default function InvoiceListPage({
                       className="px-3 py-2 text-center align-middle whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="flex items-center justify-center gap-1.5">
-                        <button
-                          onClick={() =>
-                            setViewingPayments({
-                              id: inv._id,
-                              number: inv.invoiceNumber,
-                            })
-                          }
-                          title="Payment Transactions"
-                          className="flex items-center justify-center w-8 h-8 rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors"
-                        >
-                          <Wallet className="w-3.5 h-3.5" />
-                        </button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          className="h-8 px-3 text-sm"
-                          onClick={() => onEditInvoice(inv._id)}
-                        >
-                          {previewLoadingId === inv._id ? (
-                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                          ) : (
-                            <>
-                              <Pencil className="w-3.5 h-3.5 mr-1" />
-                              Edit
-                            </>
-                          )}
-                        </Button>
+                      <div className="flex flex-col items-center gap-0.5">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            onClick={() =>
+                              setViewingPayments({
+                                id: inv._id,
+                                number: inv.invoiceNumber,
+                              })
+                            }
+                            title="Payment Transactions"
+                            className="flex items-center justify-center w-8 h-8 rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors"
+                          >
+                            <Wallet className="w-3.5 h-3.5" />
+                          </button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8 px-3 text-sm"
+                            disabled={
+                              isLocked(inv) || previewLoadingId === inv._id
+                            }
+                            onClick={() => onEditInvoice(inv._id)}
+                          >
+                            {previewLoadingId === inv._id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <>
+                                <Pencil className="w-3.5 h-3.5 mr-1" />
+                                Edit
+                              </>
+                            )}
+                          </Button>
+                        </div>
+                        {isLocked(inv) && (
+                          <span className="text-[10px] leading-tight text-slate-400">
+                            Partial payment started
+                          </span>
+                        )}
                       </div>
                     </td>
                   </tr>
@@ -1225,134 +1248,22 @@ export default function InvoiceListPage({
               </div>
             </DialogTitle>
 
-            <div className="flex gap-2 flex-wrap">
+            <div className="flex flex-col items-start">
               <Button
                 size="sm"
                 variant="outline"
                 onClick={handleEditFromPreview}
-                className="text-slate-700 border-slate-200 hover:bg-slate-50"
+                disabled={activePreviewLocked}
+                className="text-slate-700 border-slate-200 hover:bg-slate-50 disabled:opacity-50"
               >
                 <Pencil className="w-3.5 h-3.5 mr-1.5" />
                 Edit
               </Button>
-
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleCancelClick}
-                disabled={activePreviewStatus === "cancelled"}
-                className="text-red-600 border-red-200 hover:bg-red-50 disabled:opacity-50"
-              >
-                <Ban className="w-3.5 h-3.5 mr-1.5" />
-                {activePreviewStatus === "cancelled"
-                  ? "Cancelled"
-                  : "Cancel Invoice"}
-              </Button>
-
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleWhatsAppShare}
-                disabled={sendingWhatsApp}
-                className="text-green-600 border-green-200 hover:bg-green-50"
-              >
-                {sendingWhatsApp ? (
-                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                ) : (
-                  <MessageCircle className="w-3.5 h-3.5 mr-1.5" />
-                )}
-                WhatsApp
-              </Button>
-
-              <Button size="sm" variant="outline" onClick={handlePrint}>
-                <Printer className="w-3.5 h-3.5 mr-1.5" />
-                Print
-              </Button>
-
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleThermalPreview}
-                className="text-purple-600 border-purple-200 hover:bg-purple-50"
-              >
-                <Eye className="w-3.5 h-3.5 mr-1.5" />
-                Thermal Preview
-              </Button>
-
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={handleKOTPreview}
-                className="text-orange-600 border-orange-200 hover:bg-orange-50"
-              >
-                <ChefHat className="w-3.5 h-3.5 mr-1.5" />
-                KOT View
-              </Button>
-
-              {hasWebSerial &&
-                (!isPrinterConnected ? (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    onClick={handleConnectPrinter}
-                    disabled={isPrinterConnecting}
-                    className="text-emerald-600 border-emerald-200 hover:bg-emerald-50"
-                  >
-                    {isPrinterConnecting ? (
-                      <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                    ) : (
-                      <Printer className="w-3.5 h-3.5 mr-1.5" />
-                    )}
-                    Connect Printer
-                  </Button>
-                ) : (
-                  <>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={handleUSBThermalPrint}
-                      disabled={isThermalPrinting}
-                      className="text-purple-600 border-purple-200 hover:bg-purple-50"
-                    >
-                      {isThermalPrinting ? (
-                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                      ) : (
-                        <Printer className="w-3.5 h-3.5 mr-1.5" />
-                      )}
-                      Generate Thermal Bill
-                    </Button>
-
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={handleGenerateKOT}
-                      disabled={isKOTPrinting}
-                      className="text-orange-600 border-orange-200 hover:bg-orange-50"
-                    >
-                      {isKOTPrinting ? (
-                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                      ) : (
-                        <ChefHat className="w-3.5 h-3.5 mr-1.5" />
-                      )}
-                      Generate KOT
-                    </Button>
-
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={handleChangePrinter}
-                      disabled={isPrinterConnecting}
-                      className="text-emerald-600 border-emerald-200 hover:bg-emerald-50"
-                    >
-                      {isPrinterConnecting ? (
-                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-                      ) : (
-                        <Printer className="w-3.5 h-3.5 mr-1.5" />
-                      )}
-                      Change Printer
-                    </Button>
-                  </>
-                ))}
+              {activePreviewLocked && (
+                <span className="text-[10px] leading-tight text-slate-400 mt-0.5">
+                  Partial payment started
+                </span>
+              )}
             </div>
           </DialogHeader>
 

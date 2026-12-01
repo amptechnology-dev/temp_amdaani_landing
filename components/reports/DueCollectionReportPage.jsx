@@ -14,6 +14,7 @@ import {
   ChevronUp,
   Phone,
   User,
+  WalletCards,
 } from "lucide-react";
 import api from "../../utils/api";
 import { useAuth } from "../../context/AuthContext";
@@ -84,7 +85,7 @@ export default function DueCollectionReportPage() {
     })();
   }, []);
 
-  // user list (shudhu OWNER-er jonno filter dropdown) — Users page-er same API
+  // user list (shudhu OWNER-er jonno filter dropdown)
   useEffect(() => {
     if (isStaff) return;
     if (authState && authState.isAuthenticated === false) return;
@@ -404,30 +405,38 @@ export default function DueCollectionReportPage() {
   };
 
   return (
-    <div className="h-full flex flex-col overflow-hidden bg-slate-50/40">
+    <div className="h-full flex flex-col overflow-hidden bg-slate-50">
       <div className="px-4 md:px-6 pt-4 pb-3 shrink-0">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
+        {/* TOP BAR */}
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="flex items-center gap-3 min-w-0">
             <button
               onClick={() => window.history.back()}
-              className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100"
+              className="h-9 w-9 shrink-0 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <h1 className="text-lg font-bold text-slate-900">Due Collection Report</h1>
+            <div className="min-w-0">
+              <h1 className="text-xl lg:text-2xl font-bold leading-tight text-slate-900">
+                Due Collection Report
+              </h1>
+              <p className="text-sm text-slate-500 hidden sm:block">
+                User-wise due payments collected from customers
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
             <button
               onClick={exportPDF}
               disabled={!hasData || loading}
-              className="h-9 px-3 rounded-lg border border-slate-200 text-red-600 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 text-sm font-medium"
+              className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-red-600 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 text-sm font-medium"
             >
               <FileText className="w-4 h-4" />PDF
             </button>
             <button
               onClick={exportExcel}
               disabled={!hasData || loading}
-              className="h-9 px-3 rounded-lg border border-slate-200 text-emerald-600 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 text-sm font-medium"
+              className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-emerald-600 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 text-sm font-medium"
             >
               <FileSpreadsheet className="w-4 h-4" />Excel
             </button>
@@ -435,7 +444,7 @@ export default function DueCollectionReportPage() {
         </div>
 
         {/* Filter toolbar */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-3 flex items-center gap-2 flex-wrap">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-3 flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 shrink-0">
             <div className="relative">
               <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
@@ -506,7 +515,7 @@ export default function DueCollectionReportPage() {
             ))}
           </div>
 
-          {/* OWNER-er jonno user filter (/store/users API) */}
+          {/* OWNER-er jonno user filter */}
           {!isStaff && (
             <select
               value={selectedUser}
@@ -555,135 +564,212 @@ export default function DueCollectionReportPage() {
         </div>
       </div>
 
-      {/* CONTENT */}
-      <div className="flex-1 overflow-y-auto px-4 md:px-6 pb-4">
+      {/* ---------------- CONTENT ---------------- */}
+      <div className="flex-1 overflow-y-auto px-4 md:px-6 pb-6">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 text-slate-400">
             <RefreshCw className="w-6 h-6 animate-spin mb-2" />
             <span className="text-sm">Loading...</span>
           </div>
         ) : !hasData ? (
-          <div className="flex items-center justify-center py-20 text-slate-400 text-sm text-center">
-            {emptyMessage}
+          <div className="flex flex-col items-center justify-center py-20 text-center px-6 bg-white rounded-2xl border border-slate-200 shadow-sm">
+            <WalletCards className="w-12 h-12 text-slate-200 mb-3" />
+            <p className="text-sm font-semibold text-slate-600">No Data</p>
+            <p className="text-xs text-slate-400 mt-1">{emptyMessage}</p>
           </div>
         ) : (
-          <>
-            <div className="bg-white border border-slate-200/80 rounded-2xl px-5 py-3.5 mb-4">
-              <div className="text-xs text-slate-400 mb-2">{formattedRange}</div>
-              <div className="grid grid-cols-3 gap-4">
-                <SummaryStat label="Users" value={String(totals.userCount)} />
-                <SummaryStat label="Payments" value={String(totals.paymentCount)} />
-                <SummaryStat
+          <div className="space-y-4">
+            {/* SUMMARY STRIP */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 lg:p-5">
+              <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-3">
+                <Calendar className="w-3.5 h-3.5" />
+                {formattedRange}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <StatCard label="Users" value={String(totals.userCount)} />
+                <StatCard label="Payments" value={String(totals.paymentCount)} />
+                <StatCard
                   label="Total Collected"
                   value={currency(totals.totalCollected)}
-                  accent="text-emerald-600"
-                  bold
+                  tone="green"
                 />
               </div>
             </div>
 
-            <div className="space-y-3">
-              {users.map((u) => {
-                const isExpanded = !!expandedUsers[u.userId];
-                const sorted = [...(u.collections || [])].sort(
-                  (a, b) => new Date(b.date) - new Date(a.date)
-                );
-                return (
-                  <div
-                    key={u.userId}
-                    className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden"
-                  >
-                    <button
-                      onClick={() => toggleUser(u.userId)}
-                      className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-slate-50 transition-colors"
-                    >
-                      <div className="flex-1 text-left min-w-0">
-                        <div className="flex items-center gap-2">
-                          <User className="w-4 h-4 text-blue-500 shrink-0" />
-                          <span className="text-sm font-bold text-slate-800 truncate">
-                            {safe(u.userName)}
-                          </span>
-                        </div>
-                        {u.userEmail && (
-                          <div className="mt-1 pl-6 text-xs text-slate-400">{u.userEmail}</div>
-                        )}
-                      </div>
-                      <span className="text-xs text-slate-400 mr-3 shrink-0">
-                        {u.totalPayments || 0} payments
-                      </span>
-                      {isExpanded ? (
-                        <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
-                      ) : (
-                        <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
-                      )}
-                    </button>
+            {/* EXCEL-STYLE TABLE */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50">
+                <h2 className="text-base font-semibold text-slate-700">User-wise Collection</h2>
+                <span className="text-xs font-medium text-slate-500 bg-white border border-slate-200 rounded-full px-2.5 py-1">
+                  {users.length} users
+                </span>
+              </div>
 
-                    <div className="px-5 py-3 border-t border-slate-100 bg-slate-50/50">
-                      <SummaryStat
-                        label="Total Collected"
-                        value={currency(u.totalCollected)}
-                        accent="text-emerald-600"
-                      />
-                    </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide border-b border-slate-200">
+                      <th className="text-left font-semibold px-4 py-2.5 w-10">#</th>
+                      <th className="text-left font-semibold px-4 py-2.5">User</th>
+                      <th className="text-center font-semibold px-4 py-2.5">Payments</th>
+                      <th className="text-right font-semibold px-4 py-2.5">Total Collected</th>
+                      <th className="w-10" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {users.map((u, idx) => {
+                      const rowId = u.userId || idx;
+                      const isExpanded = !!expandedUsers[rowId];
+                      const sorted = [...(u.collections || [])].sort(
+                        (a, b) => new Date(b.date) - new Date(a.date)
+                      );
 
-                    {isExpanded && (
-                      <div className="overflow-x-auto border-t border-slate-100">
-                        <table className="w-full text-sm">
-                          <thead>
-                            <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
-                              <th className="text-left font-semibold px-4 py-2.5">Date</th>
-                              <th className="text-left font-semibold px-4 py-2.5">Invoice No</th>
-                              <th className="text-left font-semibold px-4 py-2.5">Customer</th>
-                              <th className="text-left font-semibold px-4 py-2.5">Method</th>
-                              <th className="text-right font-semibold px-4 py-2.5">Amount</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {sorted.map((c, idx) => (
-                              <tr key={c._id || idx} className="hover:bg-slate-50 transition-colors">
-                                <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">
-                                  {c.date ? new Date(c.date).toLocaleString("en-IN") : "-"}
-                                </td>
-                                <td className="px-4 py-2.5 text-slate-700">{safe(c.invoiceNumber)}</td>
-                                <td className="px-4 py-2.5 text-slate-700">
-                                  <div>{safe(c.customerName)}</div>
-                                  {c.customerMobile && (
-                                    <div className="flex items-center gap-1 text-xs text-slate-400">
-                                      <Phone className="w-3 h-3" />
-                                      {c.customerMobile}
-                                    </div>
+                      return (
+                        <React.Fragment key={rowId}>
+                          <tr
+                            onClick={() => toggleUser(rowId)}
+                            className={`border-b border-slate-100 cursor-pointer hover:bg-blue-50/50 transition-colors ${
+                              idx % 2 === 1 ? "bg-slate-50/40" : "bg-white"
+                            }`}
+                          >
+                            <td className="px-4 py-3 text-slate-400 align-middle">{idx + 1}</td>
+                            <td className="px-4 py-3 align-middle">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span className="w-9 h-9 rounded-full bg-blue-50 flex items-center justify-center shrink-0">
+                                  <User className="w-4 h-4 text-blue-600" />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-slate-800 truncate capitalize">
+                                    {safe(u.userName)}
+                                  </p>
+                                  {u.userEmail && (
+                                    <p className="text-xs text-slate-400 truncate">{u.userEmail}</p>
                                   )}
-                                </td>
-                                <td className="px-4 py-2.5 text-slate-600">{methodLabel(c.paymentMethod)}</td>
-                                <td className="px-4 py-2.5 text-right font-semibold text-emerald-600">
-                                  {currency(c.amount)}
-                                </td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-center text-slate-600 align-middle">
+                              {u.totalPayments || 0}
+                            </td>
+                            <td className="px-4 py-3 text-right text-emerald-600 font-bold whitespace-nowrap align-middle">
+                              {currency(u.totalCollected)}
+                            </td>
+                            <td className="px-3 py-3 align-middle text-slate-400">
+                              {isExpanded ? (
+                                <ChevronUp className="w-4 h-4" />
+                              ) : (
+                                <ChevronDown className="w-4 h-4" />
+                              )}
+                            </td>
+                          </tr>
+
+                          {isExpanded && (
+                            <tr className="border-b border-slate-100">
+                              <td colSpan={5} className="p-0 bg-slate-50/70">
+                                <div className="px-4 py-3">
+                                  <div className="rounded-xl border border-slate-200 bg-white overflow-hidden overflow-x-auto">
+                                    <table className="w-full text-sm">
+                                      <thead>
+                                        <tr className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide border-b border-slate-200">
+                                          <th className="text-left font-semibold px-4 py-2">Date</th>
+                                          <th className="text-left font-semibold px-4 py-2">Invoice No</th>
+                                          <th className="text-left font-semibold px-4 py-2">Customer</th>
+                                          <th className="text-left font-semibold px-4 py-2">Method</th>
+                                          <th className="text-right font-semibold px-4 py-2">Amount</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-slate-100">
+                                        {sorted.length === 0 ? (
+                                          <tr>
+                                            <td
+                                              colSpan={5}
+                                              className="px-4 py-6 text-center text-slate-400 text-sm"
+                                            >
+                                              No collections
+                                            </td>
+                                          </tr>
+                                        ) : (
+                                          sorted.map((c, i) => (
+                                            <tr
+                                              key={c._id || i}
+                                              className="hover:bg-blue-50/40 transition-colors"
+                                            >
+                                              <td className="px-4 py-2 text-slate-600 whitespace-nowrap">
+                                                {c.date
+                                                  ? new Date(c.date).toLocaleString("en-IN")
+                                                  : "-"}
+                                              </td>
+                                              <td className="px-4 py-2 text-slate-700 font-medium">
+                                                #{safe(c.invoiceNumber)}
+                                              </td>
+                                              <td className="px-4 py-2 text-slate-700">
+                                                <div>{safe(c.customerName)}</div>
+                                                {c.customerMobile && (
+                                                  <div className="flex items-center gap-1 text-xs text-slate-400">
+                                                    <Phone className="w-3 h-3" />
+                                                    {c.customerMobile}
+                                                  </div>
+                                                )}
+                                              </td>
+                                              <td className="px-4 py-2 text-slate-600">
+                                                {methodLabel(c.paymentMethod)}
+                                              </td>
+                                              <td className="px-4 py-2 text-right font-semibold text-emerald-600">
+                                                {currency(c.amount)}
+                                              </td>
+                                            </tr>
+                                          ))
+                                        )}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-slate-100 border-t-2 border-slate-200 text-sm font-bold text-slate-800">
+                      <td className="px-4 py-3" />
+                      <td className="px-4 py-3">Grand Total</td>
+                      <td className="px-4 py-3 text-center">{totals.paymentCount}</td>
+                      <td className="px-4 py-3 text-right text-emerald-600 whitespace-nowrap">
+                        {currency(totals.totalCollected)}
+                      </td>
+                      <td />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>
   );
 }
 
-function SummaryStat({ label, value, accent, bold }) {
+// -----------------------------------------
+// Stat card
+// -----------------------------------------
+const TONES = {
+  neutral: { box: "bg-slate-50 border-slate-100", label: "text-slate-400", value: "text-slate-800" },
+  green: { box: "bg-emerald-50 border-emerald-100", label: "text-emerald-500", value: "text-emerald-600" },
+  red: { box: "bg-red-50 border-red-100", label: "text-red-400", value: "text-red-600" },
+  blue: { box: "bg-blue-50 border-blue-100", label: "text-blue-400", value: "text-blue-600" },
+};
+
+function StatCard({ label, value, tone = "neutral" }) {
+  const t = TONES[tone] || TONES.neutral;
   return (
-    <div>
-      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1">
-        {label}
-      </div>
-      <div className={`${bold ? "text-lg" : "text-base"} font-bold ${accent || "text-slate-800"} truncate`}>
+    <div className={`rounded-xl border px-4 py-2.5 ${t.box}`}>
+      <p className={`text-[11px] font-semibold uppercase tracking-wide ${t.label}`}>{label}</p>
+      <p className={`text-lg lg:text-xl font-extrabold leading-tight mt-0.5 truncate ${t.value}`}>
         {value}
-      </div>
+      </p>
     </div>
   );
 }

@@ -89,6 +89,8 @@ const statusStyles = {
   cancelled: "bg-slate-500 hover:bg-slate-500 text-white",
 };
 
+const isLocked = (p) =>
+  Boolean(p?.isEditLocked) || Number(p?.dueCollectedAmount) > 0;
 const DATE_FILTERS = ["All", "Today", "Yesterday", "This Week"];
 const STATUS_FILTERS = ["All", "Paid", "Partial", "Unpaid"];
 
@@ -130,6 +132,7 @@ export default function PurchaseListPage({
 
   const [activePreviewId, setActivePreviewId] = useState(null);
   const [activePreviewStatus, setActivePreviewStatus] = useState("active");
+  const [activePreviewLocked, setActivePreviewLocked] = useState(false);
   const [showCancelConfirm, setShowCancelConfirm] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
   const [viewingPayments, setViewingPayments] = useState(null); // { id, number }
@@ -279,6 +282,7 @@ export default function PurchaseListPage({
       const doc = res?.data?.data || res?.data || p;
 
       setActivePreviewStatus((doc.status || "active").toLowerCase());
+      setActivePreviewLocked(isLocked(doc));
 
       const rawItems = doc.items || doc.cartItems || [];
 
@@ -681,7 +685,11 @@ export default function PurchaseListPage({
           <p className="text-sm text-slate-400">Manage your vendor purchases</p>
         </div>
         {canCreatePurchases && (
-          <Button onClick={onCreateNew} size="sm" className="text-sm h-9 px-4">
+          <Button
+            onClick={onCreateNew}
+            size="sm"
+            className="text-sm h-9 px-4 bg-blue-600 hover:bg-blue-700 text-white"
+          >
             <Plus className="w-4 h-4 mr-1.5" />
             New Purchase
           </Button>
@@ -773,7 +781,11 @@ export default function PurchaseListPage({
                   : "No purchases have been recorded yet."}
             </p>
             {!searchTerm && canCreatePurchases && (
-              <Button onClick={onCreateNew} size="sm" className="text-sm h-9">
+              <Button
+                onClick={onCreateNew}
+                size="sm"
+                className="text-sm h-9 bg-blue-600 hover:bg-blue-700 text-white"
+              >
                 <Plus className="w-4 h-4 mr-1.5" />
                 New Purchase
               </Button>
@@ -869,35 +881,45 @@ export default function PurchaseListPage({
                       className="px-3 py-2 text-center align-middle whitespace-nowrap"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      <div className="flex items-center justify-center gap-1.5">
-                        <button
-                          onClick={() =>
-                            setViewingPayments({
-                              id: p._id,
-                              number: p.invoiceNumber,
-                            })
-                          }
-                          title="Payment Transactions"
-                          className="flex items-center justify-center w-8 h-8 rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors"
-                        >
-                          <Wallet className="w-3.5 h-3.5" />
-                        </button>
-                        {canEditPurchases && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            className="h-8 px-3 text-sm"
-                            onClick={() => onEditPurchase(p._id)}
+                      <div className="flex flex-col items-center gap-0.5">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            onClick={() =>
+                              setViewingPayments({
+                                id: p._id,
+                                number: p.invoiceNumber,
+                              })
+                            }
+                            title="Payment Transactions"
+                            className="flex items-center justify-center w-8 h-8 rounded-md bg-blue-50 text-blue-700 hover:bg-blue-100 transition-colors"
                           >
-                            {previewLoadingId === p._id ? (
-                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                            ) : (
-                              <>
-                                <Pencil className="w-3.5 h-3.5 mr-1" />
-                                Edit
-                              </>
-                            )}
-                          </Button>
+                            <Wallet className="w-3.5 h-3.5" />
+                          </button>
+                          {canEditPurchases && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              className="h-8 px-3 text-sm"
+                              disabled={
+                                isLocked(p) || previewLoadingId === p._id
+                              }
+                              onClick={() => onEditPurchase(p._id)}
+                            >
+                              {previewLoadingId === p._id ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              ) : (
+                                <>
+                                  <Pencil className="w-3.5 h-3.5 mr-1" />
+                                  Edit
+                                </>
+                              )}
+                            </Button>
+                          )}
+                        </div>
+                        {canEditPurchases && isLocked(p) && (
+                          <span className="text-[10px] leading-tight text-slate-400">
+                            Partial payment started
+                          </span>
                         )}
                       </div>
                     </td>
@@ -956,15 +978,23 @@ export default function PurchaseListPage({
 
             <div className="flex gap-2 flex-wrap">
               {canEditPurchases && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={handleEditFromPreview}
-                  className="text-slate-700 border-slate-200 hover:bg-slate-50"
-                >
-                  <Pencil className="w-3.5 h-3.5 mr-1.5" />
-                  Edit
-                </Button>
+                <div className="flex flex-col items-start">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleEditFromPreview}
+                    disabled={activePreviewLocked}
+                    className="text-slate-700 border-slate-200 hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    <Pencil className="w-3.5 h-3.5 mr-1.5" />
+                    Edit
+                  </Button>
+                  {activePreviewLocked && (
+                    <span className="text-[10px] leading-tight text-slate-400 mt-0.5">
+                      Partial payment started
+                    </span>
+                  )}
+                </div>
               )}
 
               {canCancelPurchases && (

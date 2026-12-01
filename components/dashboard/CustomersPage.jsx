@@ -10,7 +10,7 @@ import { motion } from "framer-motion";
 import { Formik, Form, ErrorMessage } from "formik";
 import * as Yup from "yup";
 import { toast } from "sonner";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 
 // Icons
 import {
@@ -31,6 +31,7 @@ import {
   Star,
   Users,
   Wallet,
+  Banknote,
 } from "lucide-react";
 
 // shadcn components
@@ -88,6 +89,9 @@ function useDebounce(value, delay) {
   return debouncedValue;
 }
 
+// Valid filter tabs (URL ?tab=...)
+const VALID_FILTERS = ["all", "due", "dueReceived"];
+
 // Validation Schema
 const customerSchema = Yup.object().shape({
   partyName: Yup.string()
@@ -137,6 +141,18 @@ const fetchDueCustomers = async ({ page, pageSize }) => {
   };
 };
 
+const fetchDueReceivedCustomers = async ({ page, pageSize }) => {
+  const res = await api.get("/invoice/due-received/customers", {
+    params: { page, limit: pageSize },
+  });
+
+  return {
+    items: res.data?.docs || [],
+    total: res.data?.totalDocs || 0,
+    totalPages: res.data?.totalPages || 1,
+  };
+};
+
 const extractErrorMessage = (error) => {
   if (error.response?.data?.message) return error.response.data.message;
   if (error.message) return error.message;
@@ -155,9 +171,26 @@ export default function CustomersPage() {
   const currentTheme = themeConfig[theme];
   const { authState } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  // Active tab lives in the URL, so Back from a details page returns to the same tab
+  const tabParam = searchParams.get("tab");
+  const activeFilter = VALID_FILTERS.includes(tabParam) ? tabParam : "all";
+
+  const setActiveFilter = (key) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (key === "all") params.delete("tab");
+    else params.set("tab", key);
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+
+  // Column visibility per tab
+  const showInvoicesCol = activeFilter === "all";
+  const showDueCol = activeFilter !== "all";
 
   // State management
-  const [activeFilter, setActiveFilter] = useState("all"); // "all" | "due"
   const [searchTerm, setSearchTerm] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -177,9 +210,15 @@ export default function CustomersPage() {
     total: 0,
     totalPages: 0,
   });
+  const [dueReceivedCustomersData, setDueReceivedCustomersData] = useState({
+    items: [],
+    total: 0,
+    totalPages: 0,
+  });
 
   const [isLoadingAll, setIsLoadingAll] = useState(true);
   const [isLoadingDue, setIsLoadingDue] = useState(true);
+  const [isLoadingDueReceived, setIsLoadingDueReceived] = useState(true);
 
   const debouncedSearch = useDebounce(searchTerm, 500);
 
@@ -218,19 +257,36 @@ export default function CustomersPage() {
       }
     };
 
+    const fetchDueReceivedData = async () => {
+      try {
+        setIsLoadingDueReceived(true);
+        const data = await fetchDueReceivedCustomers({ page, pageSize });
+        setDueReceivedCustomersData(data);
+      } catch (error) {
+        toast.error(
+          `Failed to load due received customers: ${extractErrorMessage(error)}`,
+        );
+      } finally {
+        setIsLoadingDueReceived(false);
+      }
+    };
+
     fetchAllData();
     fetchDueData();
+    fetchDueReceivedData();
   }, [page, pageSize, authState?.isAuthenticated]);
 
   const refreshData = async () => {
     setIsRefreshing(true);
     try {
-      const [allData, dueData] = await Promise.all([
+      const [allData, dueData, dueReceivedData] = await Promise.all([
         fetchAllCustomers({ page, pageSize }),
         fetchDueCustomers({ page, pageSize }),
+        fetchDueReceivedCustomers({ page, pageSize }),
       ]);
       setAllCustomersData(allData);
       setDueCustomersData(dueData);
+      setDueReceivedCustomersData(dueReceivedData);
       toast.success("Customers refreshed successfully!");
     } catch {
       toast.error("Failed to refresh customers");
@@ -240,10 +296,22 @@ export default function CustomersPage() {
   };
 
   const customersData = useMemo(() => {
-    return activeFilter === "due" ? dueCustomersData : allCustomersData;
-  }, [activeFilter, allCustomersData, dueCustomersData]);
+    if (activeFilter === "due") return dueCustomersData;
+    if (activeFilter === "dueReceived") return dueReceivedCustomersData;
+    return allCustomersData;
+  }, [
+    activeFilter,
+    allCustomersData,
+    dueCustomersData,
+    dueReceivedCustomersData,
+  ]);
 
-  const isLoading = activeFilter === "due" ? isLoadingDue : isLoadingAll;
+  const isLoading =
+    activeFilter === "due"
+      ? isLoadingDue
+      : activeFilter === "dueReceived"
+        ? isLoadingDueReceived
+        : isLoadingAll;
 
   // Top 5 customer IDs — sorted by totalInvoices
   const top5CustomerIds = useMemo(() => {
@@ -266,9 +334,11 @@ export default function CustomersPage() {
       Promise.all([
         fetchAllCustomers({ page, pageSize }),
         fetchDueCustomers({ page, pageSize }),
-      ]).then(([allData, dueData]) => {
+        fetchDueReceivedCustomers({ page, pageSize }),
+      ]).then(([allData, dueData, dueReceivedData]) => {
         setAllCustomersData(allData);
         setDueCustomersData(dueData);
+        setDueReceivedCustomersData(dueReceivedData);
       });
       setIsDeleteDialogOpen(false);
       setSelectedCustomer(null);
@@ -313,12 +383,14 @@ export default function CustomersPage() {
         setSelectedCustomer(null);
         setIsUpdate(false);
 
-        const [allData, dueData] = await Promise.all([
+        const [allData, dueData, dueReceivedData] = await Promise.all([
           fetchAllCustomers({ page, pageSize }),
           fetchDueCustomers({ page, pageSize }),
+          fetchDueReceivedCustomers({ page, pageSize }),
         ]);
         setAllCustomersData(allData);
         setDueCustomersData(dueData);
+        setDueReceivedCustomersData(dueReceivedData);
       } else {
         throw new Error(
           response.data?.message || response.message || "Operation failed",
@@ -370,9 +442,6 @@ export default function CustomersPage() {
   const totalPages = customersData?.totalPages || 1;
 
   const totalCustomers = allCustomersData.total;
-  const customersWithDue = allCustomersData.items.filter(
-    (c) => (c.totalDue || c.dueAmount || 0) > 0,
-  ).length;
   const totalDueCustomers = dueCustomersData.total;
 
   const filteredCustomers = useMemo(() => {
@@ -387,7 +456,7 @@ export default function CustomersPage() {
     );
   }, [customers, searchTerm]);
 
-  // Filter chips — All / Due (Items page-er chip pattern)
+  // Filter chips — All / Due / Due Received
   const chips = [
     { key: "all", label: "All Customers", icon: Users, count: totalCustomers },
     {
@@ -396,6 +465,12 @@ export default function CustomersPage() {
       icon: Wallet,
       count: totalDueCustomers,
       danger: true,
+    },
+    {
+      key: "dueReceived",
+      label: "Due Received",
+      icon: Banknote,
+      count: dueReceivedCustomersData.total,
     },
   ];
 
@@ -472,7 +547,12 @@ export default function CustomersPage() {
         {chips.map((chip) => {
           const active = activeFilter === chip.key;
           const Icon = chip.icon;
-          const loadingCount = chip.key === "due" ? isLoadingDue : isLoadingAll;
+          const loadingCount =
+            chip.key === "due"
+              ? isLoadingDue
+              : chip.key === "dueReceived"
+                ? isLoadingDueReceived
+                : isLoadingAll;
           return (
             <button
               key={chip.key}
@@ -529,6 +609,18 @@ export default function CustomersPage() {
                     : "All your customers have cleared their outstanding payments."}
                 </p>
               </>
+            ) : activeFilter === "dueReceived" ? (
+              <>
+                <Banknote className="w-11 h-11 text-slate-300 mb-2" />
+                <p className="text-base font-semibold text-slate-700">
+                  {searchTerm ? "No Customers Found" : "No Due Received Yet"}
+                </p>
+                <p className="text-sm text-slate-400 max-w-xs mt-0.5">
+                  {searchTerm
+                    ? `No customers match "${searchTerm}".`
+                    : "Customers who have paid their due amounts will appear here."}
+                </p>
+              </>
             ) : (
               <>
                 <User className="w-11 h-11 text-slate-300 mb-2" />
@@ -558,12 +650,16 @@ export default function CustomersPage() {
                   <th className="text-left font-semibold px-3 py-2">
                     Location
                   </th>
-                  <th className="text-right font-semibold px-3 py-2">
-                    Invoices
-                  </th>
-                  <th className="text-right font-semibold px-3 py-2">
-                    {activeFilter === "due" ? "Outstanding" : "Due"}
-                  </th>
+                  {showInvoicesCol && (
+                    <th className="text-right font-semibold px-3 py-2">
+                      Invoices
+                    </th>
+                  )}
+                  {showDueCol && (
+                    <th className="text-right font-semibold px-3 py-2">
+                      {activeFilter === "due" ? "Outstanding" : "Due Received"}
+                    </th>
+                  )}
                   <th className="text-center font-semibold px-3 py-2 w-20">
                     Actions
                   </th>
@@ -571,9 +667,13 @@ export default function CustomersPage() {
               </thead>
               <tbody>
                 {filteredCustomers.map((customer, index) => {
-                  const dueAmount =
-                    customer.totalDue || customer.dueAmount || 0;
-                  const dColor = getDueSeverity(dueAmount);
+                  const isDueReceivedView = activeFilter === "dueReceived";
+                  const dueAmount = isDueReceivedView
+                    ? customer.totalAmount || 0
+                    : customer.totalDue || customer.dueAmount || 0;
+                  const dColor = isDueReceivedView
+                    ? "#059669"
+                    : getDueSeverity(dueAmount);
                   const rank = getCustomerRank(customer._id);
 
                   return (
@@ -586,6 +686,10 @@ export default function CustomersPage() {
                         if (activeFilter === "due") {
                           router.push(
                             `/dashboard/customers/due/${customer._id}`,
+                          );
+                        } else if (activeFilter === "dueReceived") {
+                          router.push(
+                            `/dashboard/customers/due-received/${customer._id}`,
                           );
                         } else {
                           handleEditCustomer(customer);
@@ -632,25 +736,29 @@ export default function CustomersPage() {
                         </span>
                       </td>
 
-                      <td className="px-3 py-2 text-right align-middle">
-                        <span className="flex items-center justify-end gap-1 text-slate-500 text-sm">
-                          <Hash className="w-3.5 h-3.5" />
-                          {customer.totalInvoices || 0}
-                        </span>
-                      </td>
-
-                      <td className="px-3 py-2 text-right align-middle whitespace-nowrap">
-                        {dueAmount > 0 ? (
-                          <span
-                            className="font-bold text-sm"
-                            style={{ color: dColor }}
-                          >
-                            ₹{dueAmount.toLocaleString("en-IN")}
+                      {showInvoicesCol && (
+                        <td className="px-3 py-2 text-right align-middle">
+                          <span className="flex items-center justify-end gap-1 text-slate-500 text-sm">
+                            <Hash className="w-3.5 h-3.5" />
+                            {customer.totalInvoices || 0}
                           </span>
-                        ) : (
-                          <span className="text-slate-300 text-sm">—</span>
-                        )}
-                      </td>
+                        </td>
+                      )}
+
+                      {showDueCol && (
+                        <td className="px-3 py-2 text-right align-middle whitespace-nowrap">
+                          {dueAmount > 0 ? (
+                            <span
+                              className="font-bold text-sm"
+                              style={{ color: dColor }}
+                            >
+                              ₹{dueAmount.toLocaleString("en-IN")}
+                            </span>
+                          ) : (
+                            <span className="text-slate-300 text-sm">—</span>
+                          )}
+                        </td>
+                      )}
 
                       <td
                         className="px-3 py-2 align-middle"

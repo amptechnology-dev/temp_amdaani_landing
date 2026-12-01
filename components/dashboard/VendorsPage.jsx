@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useMemo, useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useMutation } from "@tanstack/react-query";
 import { useTheme } from "../../context/ThemeContext";
 import { themeConfig } from "../../utils/ThemeConfig";
@@ -31,6 +31,7 @@ import {
   Hash,
   Building2,
   Wallet,
+  Banknote,
 } from "lucide-react";
 
 // shadcn components
@@ -82,6 +83,9 @@ function useDebounce(value, delay) {
 
   return debouncedValue;
 }
+
+// Valid filter tabs (URL ?tab=...)
+const VALID_FILTERS = ["all", "due", "duePaid"];
 
 // Validation patterns
 const GSTIN_REGEX =
@@ -150,6 +154,18 @@ const fetchDueVendors = async ({ page, pageSize }) => {
   };
 };
 
+const fetchDuePaidVendors = async ({ page, pageSize }) => {
+  const res = await api.get("/purchase/due-paid/vendors", {
+    params: { page, limit: pageSize },
+  });
+
+  return {
+    items: res.data?.docs || [],
+    total: res.data?.totalDocs || 0,
+    totalPages: res.data?.totalPages || 1,
+  };
+};
+
 const extractErrorMessage = (error) => {
   if (error.response?.data?.message) return error.response.data.message;
   if (error.message) return error.message;
@@ -168,9 +184,25 @@ export default function VendorsPage() {
   const currentTheme = themeConfig[theme];
   const { authState } = useAuth();
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  // Active tab lives in the URL, so Back from a details page returns to the same tab
+  const tabParam = searchParams.get("tab");
+  const activeFilter = VALID_FILTERS.includes(tabParam) ? tabParam : "all";
+
+  const setActiveFilter = (key) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (key === "all") params.delete("tab");
+    else params.set("tab", key);
+    const qs = params.toString();
+    router.replace(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+  };
+
+  // Due column hidden on "All Vendors"
+  const showDueCol = activeFilter !== "all";
 
   // State
-  const [activeFilter, setActiveFilter] = useState("all"); // "all" | "due"
   const [searchTerm, setSearchTerm] = useState("");
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
@@ -190,9 +222,15 @@ export default function VendorsPage() {
     total: 0,
     totalPages: 0,
   });
+  const [duePaidVendorsData, setDuePaidVendorsData] = useState({
+    items: [],
+    total: 0,
+    totalPages: 0,
+  });
 
   const [isLoadingAll, setIsLoadingAll] = useState(true);
   const [isLoadingDue, setIsLoadingDue] = useState(true);
+  const [isLoadingDuePaid, setIsLoadingDuePaid] = useState(true);
 
   const debouncedSearch = useDebounce(searchTerm, 500);
 
@@ -229,19 +267,36 @@ export default function VendorsPage() {
       }
     };
 
+    const fetchDuePaidData = async () => {
+      try {
+        setIsLoadingDuePaid(true);
+        const data = await fetchDuePaidVendors({ page, pageSize });
+        setDuePaidVendorsData(data);
+      } catch (error) {
+        toast.error(
+          `Failed to load due paid vendors: ${extractErrorMessage(error)}`,
+        );
+      } finally {
+        setIsLoadingDuePaid(false);
+      }
+    };
+
     fetchAllData();
     fetchDueData();
+    fetchDuePaidData();
   }, [page, pageSize, authState?.isAuthenticated]);
 
   const refreshData = async () => {
     setIsRefreshing(true);
     try {
-      const [allData, dueData] = await Promise.all([
+      const [allData, dueData, duePaidData] = await Promise.all([
         fetchAllVendors({ page, pageSize }),
         fetchDueVendors({ page, pageSize }),
+        fetchDuePaidVendors({ page, pageSize }),
       ]);
       setAllVendorsData(allData);
       setDueVendorsData(dueData);
+      setDuePaidVendorsData(duePaidData);
       toast.success("Vendors refreshed successfully!");
     } catch {
       toast.error("Failed to refresh vendors");
@@ -251,10 +306,17 @@ export default function VendorsPage() {
   };
 
   const vendorsData = useMemo(() => {
-    return activeFilter === "due" ? dueVendorsData : allVendorsData;
-  }, [activeFilter, allVendorsData, dueVendorsData]);
+    if (activeFilter === "due") return dueVendorsData;
+    if (activeFilter === "duePaid") return duePaidVendorsData;
+    return allVendorsData;
+  }, [activeFilter, allVendorsData, dueVendorsData, duePaidVendorsData]);
 
-  const isLoading = activeFilter === "due" ? isLoadingDue : isLoadingAll;
+  const isLoading =
+    activeFilter === "due"
+      ? isLoadingDue
+      : activeFilter === "duePaid"
+        ? isLoadingDuePaid
+        : isLoadingAll;
 
   // Delete mutation
   const deleteMutation = useMutation({
@@ -263,9 +325,11 @@ export default function VendorsPage() {
       Promise.all([
         fetchAllVendors({ page, pageSize }),
         fetchDueVendors({ page, pageSize }),
-      ]).then(([allData, dueData]) => {
+        fetchDuePaidVendors({ page, pageSize }),
+      ]).then(([allData, dueData, duePaidData]) => {
         setAllVendorsData(allData);
         setDueVendorsData(dueData);
+        setDuePaidVendorsData(duePaidData);
       });
       setIsDeleteDialogOpen(false);
       setSelectedVendor(null);
@@ -311,12 +375,14 @@ export default function VendorsPage() {
         setSelectedVendor(null);
         setIsUpdate(false);
 
-        const [allData, dueData] = await Promise.all([
+        const [allData, dueData, duePaidData] = await Promise.all([
           fetchAllVendors({ page, pageSize }),
           fetchDueVendors({ page, pageSize }),
+          fetchDuePaidVendors({ page, pageSize }),
         ]);
         setAllVendorsData(allData);
         setDueVendorsData(dueData);
+        setDuePaidVendorsData(duePaidData);
       } else {
         throw new Error(
           response.data?.message || response.message || "Operation failed",
@@ -366,9 +432,6 @@ export default function VendorsPage() {
   const totalPages = vendorsData?.totalPages || 1;
 
   const totalVendors = allVendorsData.total;
-  const vendorsWithDue = allVendorsData.items.filter(
-    (v) => (v.totalDue || 0) > 0,
-  ).length;
   const totalDueVendorsCount = dueVendorsData.total;
 
   const filteredVendors = useMemo(() => {
@@ -384,7 +447,6 @@ export default function VendorsPage() {
     );
   }, [vendors, searchTerm]);
 
-  // Filter chips — All / Due (mirrors Items page's chip pattern)
   const chips = [
     { key: "all", label: "All Vendors", icon: Building2, count: totalVendors },
     {
@@ -393,6 +455,12 @@ export default function VendorsPage() {
       icon: Wallet,
       count: totalDueVendorsCount,
       danger: true,
+    },
+    {
+      key: "duePaid",
+      label: "Due Paid",
+      icon: Banknote,
+      count: duePaidVendorsData.total,
     },
   ];
 
@@ -469,7 +537,12 @@ export default function VendorsPage() {
         {chips.map((chip) => {
           const active = activeFilter === chip.key;
           const Icon = chip.icon;
-          const loadingCount = chip.key === "due" ? isLoadingDue : isLoadingAll;
+          const loadingCount =
+            chip.key === "due"
+              ? isLoadingDue
+              : chip.key === "duePaid"
+                ? isLoadingDuePaid
+                : isLoadingAll;
           return (
             <button
               key={chip.key}
@@ -499,7 +572,9 @@ export default function VendorsPage() {
       {/* ===== Excel-style dense table ===== */}
       <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
         <div className="flex items-center justify-between px-3 py-2.5 border-b border-slate-200 bg-slate-50">
-          <span className="text-base font-semibold text-slate-700">Vendors</span>
+          <span className="text-base font-semibold text-slate-700">
+            Vendors
+          </span>
           <span className="text-sm text-slate-400">
             Showing {filteredVendors.length} of {total}
           </span>
@@ -524,6 +599,18 @@ export default function VendorsPage() {
                     : "All your vendors have cleared their outstanding payments."}
                 </p>
               </>
+            ) : activeFilter === "duePaid" ? (
+              <>
+                <Banknote className="w-11 h-11 text-slate-300 mb-2" />
+                <p className="text-base font-semibold text-slate-700">
+                  {searchTerm ? "No Vendors Found" : "No Due Paid Yet"}
+                </p>
+                <p className="text-sm text-slate-400 max-w-xs mt-0.5">
+                  {searchTerm
+                    ? `No vendors match "${searchTerm}".`
+                    : "Vendors you have paid dues to will appear here."}
+                </p>
+              </>
             ) : (
               <>
                 <Store className="w-11 h-11 text-slate-300 mb-2" />
@@ -544,19 +631,17 @@ export default function VendorsPage() {
               <thead>
                 <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide border-b border-slate-200">
                   <th className="text-left font-semibold px-3 py-2 w-8">#</th>
-                  <th className="text-left font-semibold px-3 py-2">
-                    Vendor
-                  </th>
-                  <th className="text-left font-semibold px-3 py-2">
-                    Contact
-                  </th>
+                  <th className="text-left font-semibold px-3 py-2">Vendor</th>
+                  <th className="text-left font-semibold px-3 py-2">Contact</th>
                   <th className="text-left font-semibold px-3 py-2">
                     Location
                   </th>
                   <th className="text-left font-semibold px-3 py-2">GSTIN</th>
-                  <th className="text-right font-semibold px-3 py-2">
-                    {activeFilter === "due" ? "Outstanding" : "Due"}
-                  </th>
+                  {showDueCol && (
+                    <th className="text-right font-semibold px-3 py-2">
+                      {activeFilter === "due" ? "Outstanding" : "Due Paid"}
+                    </th>
+                  )}
                   <th className="text-center font-semibold px-3 py-2 w-20">
                     Actions
                   </th>
@@ -564,8 +649,13 @@ export default function VendorsPage() {
               </thead>
               <tbody>
                 {filteredVendors.map((vendor, index) => {
-                  const dueAmount = vendor.totalDue || 0;
-                  const dColor = getDueSeverity(dueAmount);
+                  const isDuePaidView = activeFilter === "duePaid";
+                  const dueAmount = isDuePaidView
+                    ? vendor.totalAmount || 0
+                    : vendor.totalDue || 0;
+                  const dColor = isDuePaidView
+                    ? "#059669"
+                    : getDueSeverity(dueAmount);
 
                   return (
                     <motion.tr
@@ -576,6 +666,10 @@ export default function VendorsPage() {
                       onClick={() => {
                         if (activeFilter === "due") {
                           router.push(`/dashboard/vendors/due/${vendor._id}`);
+                        } else if (activeFilter === "duePaid") {
+                          router.push(
+                            `/dashboard/vendors/due-paid/${vendor._id}`,
+                          );
                         } else {
                           handleEditVendor(vendor);
                         }
@@ -630,18 +724,20 @@ export default function VendorsPage() {
                         )}
                       </td>
 
-                      <td className="px-3 py-2 text-right align-middle whitespace-nowrap">
-                        {dueAmount > 0 ? (
-                          <span
-                            className="font-bold text-sm"
-                            style={{ color: dColor }}
-                          >
-                            ₹{dueAmount.toLocaleString("en-IN")}
-                          </span>
-                        ) : (
-                          <span className="text-slate-300 text-sm">—</span>
-                        )}
-                      </td>
+                      {showDueCol && (
+                        <td className="px-3 py-2 text-right align-middle whitespace-nowrap">
+                          {dueAmount > 0 ? (
+                            <span
+                              className="font-bold text-sm"
+                              style={{ color: dColor }}
+                            >
+                              ₹{dueAmount.toLocaleString("en-IN")}
+                            </span>
+                          ) : (
+                            <span className="text-slate-300 text-sm">—</span>
+                          )}
+                        </td>
+                      )}
 
                       <td
                         className="px-3 py-2 align-middle"

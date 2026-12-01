@@ -14,6 +14,7 @@ import {
   ChevronUp,
   Phone,
   User,
+  WalletCards,
 } from "lucide-react";
 import api from "../../utils/api";
 
@@ -30,7 +31,14 @@ const formatShort = (date) => {
 
 const toInputDate = (date) => {
   if (!date) return "";
-  return new Date(date).toISOString().split("T")[0];
+  const d = new Date(date);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+const fromInputDate = (str) => {
+  if (!str) return null;
+  const [y, m, d] = str.split("-").map(Number);
+  return new Date(y, m - 1, d);
 };
 
 // Derives payment status the same way the RN app does — from due/paid, not a stored field
@@ -47,7 +55,6 @@ const statusBg = (status) =>
   status === "paid" ? "bg-emerald-50" : status === "partial" ? "bg-amber-50" : "bg-red-50";
 
 // Falls back to summing invoices[] when the API doesn't already provide rollups
-// (mirrors getCustomerTotals from the RN SundryDebtorsReport)
 const getCustomerTotals = (c) => {
   if (c.totalSaleAmount !== undefined) {
     return {
@@ -78,7 +85,6 @@ export default function DebtorsReportPage() {
   const [activeRange, setActiveRange] = useState(null); // 'today' | 'yesterday' | 'thisWeek' | null
 
   const [expandedCustomers, setExpandedCustomers] = useState({});
-
   const [storedata, setStoredata] = useState({});
 
   useEffect(() => {
@@ -234,18 +240,19 @@ export default function DebtorsReportPage() {
 
   const hasData = customers.length > 0;
 
-  const emptyMessage = !startDate && !endDate
-    ? "Select a date range and tap Generate."
-    : hasFetched
-    ? "No records found for the selected filters."
-    : "Tap Generate to load the report.";
+  const emptyMessage =
+    !startDate && !endDate
+      ? "Select a date range and tap Generate."
+      : hasFetched
+      ? "No records found for the selected filters."
+      : "Tap Generate to load the report.";
 
   // ── PDF export ───────────────────────────────────────────────────────
   const buildHTML = () => {
     const customerBlocks = customers
       .map((customer) => {
         const ct = getCustomerTotals(customer);
-        const invoiceRows = (customer.invoices || [])
+        const invoiceRows = [...(customer.invoices || [])]
           .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
           .map((inv) => {
             const ps = getPaymentStatus(inv);
@@ -310,11 +317,11 @@ export default function DebtorsReportPage() {
         .chip  { background:#f0f0f0; border:1px solid #ddd; border-radius:12px; padding:4px 10px; font-size:10px; }
         .footer{ margin-top:14px; color:#888; font-size:9px; display:flex; justify-content:space-between; }
         thead th {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    box-shadow: 0 1px 0 #ddd;
-  }
+          position: sticky;
+          top: 0;
+          z-index: 10;
+          box-shadow: 0 1px 0 #ddd;
+        }
       </style></head><body>
         <h2 style="text-align:center;">${storeName}</h2>
         ${address ? `<p style="text-align:center;">${address}${contactNo ? ` | Ph: ${contactNo}` : ""}</p>` : ""}
@@ -377,13 +384,15 @@ export default function DebtorsReportPage() {
         };
       });
       const wsSummary = XLSX.utils.json_to_sheet(summaryData);
-      wsSummary["!cols"] = Object.keys(summaryData[0] || {}).map((k) => ({ wch: Math.max(14, k.length + 2) }));
+      wsSummary["!cols"] = Object.keys(summaryData[0] || {}).map((k) => ({
+        wch: Math.max(14, k.length + 2),
+      }));
       XLSX.utils.book_append_sheet(wb, wsSummary, "Summary");
 
       // Sheet 2: All invoices flat
       const invoiceRows = [];
       customers.forEach((c) => {
-        (c.invoices || [])
+        [...(c.invoices || [])]
           .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
           .forEach((inv) => {
             invoiceRows.push({
@@ -401,7 +410,9 @@ export default function DebtorsReportPage() {
 
       if (invoiceRows.length) {
         const wsInvoices = XLSX.utils.json_to_sheet(invoiceRows);
-        wsInvoices["!cols"] = Object.keys(invoiceRows[0]).map((k) => ({ wch: Math.max(14, k.length + 2) }));
+        wsInvoices["!cols"] = Object.keys(invoiceRows[0]).map((k) => ({
+          wch: Math.max(14, k.length + 2),
+        }));
         XLSX.utils.book_append_sheet(wb, wsInvoices, "All Invoices");
       }
 
@@ -424,40 +435,73 @@ export default function DebtorsReportPage() {
   };
 
   return (
-    <div className="h-full flex flex-col overflow-hidden bg-slate-50/40">
+    <div className="h-full flex flex-col overflow-hidden bg-slate-50">
       <div className="px-4 md:px-6 pt-4 pb-3 shrink-0">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <button onClick={() => window.history.back()} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100">
+        {/* TOP BAR */}
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              onClick={() => window.history.back()}
+              className="h-9 w-9 shrink-0 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50"
+            >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <h1 className="text-lg font-bold text-slate-900">Sundry Debtors Report</h1>
+            <div className="min-w-0">
+              <h1 className="text-xl lg:text-2xl font-bold leading-tight text-slate-900">
+                Sundry Debtors Report
+              </h1>
+              <p className="text-sm text-slate-500 hidden sm:block">
+                Customer-wise sales, payments and outstanding dues
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={exportPDF} disabled={!hasData || loading} className="h-9 px-3 rounded-lg border border-slate-200 text-red-600 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 text-sm font-medium">
+            <button
+              onClick={exportPDF}
+              disabled={!hasData || loading}
+              className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-red-600 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 text-sm font-medium"
+            >
               <FileText className="w-4 h-4" />PDF
             </button>
-            <button onClick={exportExcel} disabled={!hasData || loading} className="h-9 px-3 rounded-lg border border-slate-200 text-emerald-600 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 text-sm font-medium">
+            <button
+              onClick={exportExcel}
+              disabled={!hasData || loading}
+              className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-emerald-600 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 text-sm font-medium"
+            >
               <FileSpreadsheet className="w-4 h-4" />Excel
             </button>
           </div>
         </div>
 
         {/* Single-row filter toolbar */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-3 flex items-center gap-2 flex-wrap">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-3 flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 shrink-0">
             <div className="relative">
               <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-              <input type="date" value={toInputDate(startDate)} max={toInputDate(new Date())}
-                onChange={(e) => { setActiveRange(null); setStartDate(e.target.value ? new Date(e.target.value) : null); }}
-                className="h-9 w-[150px] pl-8 pr-2 rounded-lg border border-slate-200 text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+              <input
+                type="date"
+                value={toInputDate(startDate)}
+                max={toInputDate(new Date())}
+                onChange={(e) => {
+                  setActiveRange(null);
+                  setStartDate(fromInputDate(e.target.value));
+                }}
+                className="h-9 w-[150px] pl-8 pr-2 rounded-lg border border-slate-200 text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+              />
             </div>
             <span className="text-slate-300 text-xs">–</span>
             <div className="relative">
               <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-              <input type="date" value={toInputDate(endDate)} max={toInputDate(new Date())}
-                onChange={(e) => { setActiveRange(null); setEndDate(e.target.value ? new Date(e.target.value) : null); }}
-                className="h-9 w-[150px] pl-8 pr-2 rounded-lg border border-slate-200 text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+              <input
+                type="date"
+                value={toInputDate(endDate)}
+                max={toInputDate(new Date())}
+                onChange={(e) => {
+                  setActiveRange(null);
+                  setEndDate(fromInputDate(e.target.value));
+                }}
+                className="h-9 w-[150px] pl-8 pr-2 rounded-lg border border-slate-200 text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+              />
             </div>
           </div>
 
@@ -469,8 +513,16 @@ export default function DebtorsReportPage() {
               { value: "yesterday", label: "Yesterday", fn: applyYesterday },
               { value: "thisWeek", label: "This Week", fn: applyThisWeek },
             ].map((opt) => (
-              <button key={opt.value} onClick={opt.fn} disabled={loading}
-                className={`h-9 px-3 rounded-lg text-[12.5px] font-semibold transition-colors ${activeRange === opt.value ? "bg-blue-50 text-blue-600 border border-blue-200" : "text-slate-500 border border-slate-200 hover:bg-slate-50"}`}>
+              <button
+                key={opt.value}
+                onClick={opt.fn}
+                disabled={loading}
+                className={`h-9 px-3 rounded-lg text-[12.5px] font-semibold transition-colors ${
+                  activeRange === opt.value
+                    ? "bg-blue-50 text-blue-600 border border-blue-200"
+                    : "text-slate-500 border border-slate-200 hover:bg-slate-50"
+                }`}
+              >
                 {opt.label}
               </button>
             ))}
@@ -482,125 +534,260 @@ export default function DebtorsReportPage() {
               { label: "This Month", fn: applyThisMonth },
               { label: "Prev Month", fn: applyPreviousMonth },
             ].map(({ label, fn }) => (
-              <button key={label} onClick={fn} disabled={loading}
-                className="h-9 px-3 rounded-lg border border-slate-200 text-[12.5px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+              <button
+                key={label}
+                onClick={fn}
+                disabled={loading}
+                className="h-9 px-3 rounded-lg border border-slate-200 text-[12.5px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              >
                 {label}
               </button>
             ))}
           </div>
 
-          <button onClick={clearAll} disabled={loading} title="Clear filters"
-            className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 disabled:opacity-40">
+          <button
+            onClick={clearAll}
+            disabled={loading}
+            title="Clear filters"
+            className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 disabled:opacity-40"
+          >
             <CalendarX2 className="w-4 h-4" />
           </button>
 
-          <button onClick={fetchReport} disabled={loading || (!startDate && !endDate)}
-            className="h-9 px-4 ml-auto shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-[13px] font-semibold flex items-center gap-2 transition-colors">
+          <button
+            onClick={fetchReport}
+            disabled={loading || (!startDate && !endDate)}
+            className="h-9 px-4 ml-auto shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-[13px] font-semibold flex items-center gap-2 transition-colors"
+          >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
             {loading ? "Loading..." : "Generate"}
           </button>
         </div>
       </div>
 
-      {/* ---------------- CONTENT (scrolls internally) ---------------- */}
-      <div className="flex-1 overflow-y-auto px-4 md:px-6 pb-4">
+      {/* ---------------- CONTENT ---------------- */}
+      <div className="flex-1 overflow-y-auto px-4 md:px-6 pb-6">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 text-slate-400">
             <RefreshCw className="w-6 h-6 animate-spin mb-2" />
             <span className="text-sm">Loading...</span>
           </div>
         ) : !hasData ? (
-          <div className="flex items-center justify-center py-20 text-slate-400 text-sm text-center">
-            {emptyMessage}
+          <div className="flex flex-col items-center justify-center py-20 text-center px-6 bg-white rounded-2xl border border-slate-200 shadow-sm">
+            <WalletCards className="w-12 h-12 text-slate-200 mb-3" />
+            <p className="text-sm font-semibold text-slate-600">No Data</p>
+            <p className="text-xs text-slate-400 mt-1">{emptyMessage}</p>
           </div>
         ) : (
-          <>
-            <div className="bg-white border border-slate-200/80 rounded-2xl px-5 py-3.5 mb-4">
-              <div className="text-xs text-slate-400 mb-2">{formattedRange}</div>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-                <SummaryStat label="Customers" value={String(totals.customerCount)} />
-                <SummaryStat label="Invoices" value={String(totals.invoiceCount)} />
-                <SummaryStat label="Sale" value={currency(totals.totalSale)} />
-                <SummaryStat label="Paid" value={currency(totals.totalPaid)} accent="text-emerald-600" />
-                <SummaryStat label="Due" value={currency(totals.totalDue)} accent={totals.totalDue > 0 ? "text-red-600" : "text-emerald-600"} bold />
+          <div className="space-y-4">
+            {/* SUMMARY STRIP */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 lg:p-5">
+              <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-3">
+                <Calendar className="w-3.5 h-3.5" />
+                {formattedRange}
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <StatCard label="Customers" value={String(totals.customerCount)} />
+                <StatCard label="Invoices" value={String(totals.invoiceCount)} />
+                <StatCard label="Sale" value={currency(totals.totalSale)} tone="blue" />
+                <StatCard label="Paid" value={currency(totals.totalPaid)} tone="green" />
+                <StatCard
+                  label="Due"
+                  value={currency(totals.totalDue)}
+                  tone={totals.totalDue > 0 ? "red" : "green"}
+                />
               </div>
             </div>
 
-            <div className="space-y-3">
-              {customers.map((customer, idx) => {
-                const id = getCustomerId(customer, idx);
-                const isExpanded = !!expandedCustomers[id];
-                const ct = getCustomerTotals(customer);
-                const sortedInvoices = [...(customer.invoices || [])].sort(
-                  (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
-                );
-                return (
-                  <div key={id} className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden">
-                    <button onClick={() => toggleCustomer(id)} className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-slate-50 transition-colors">
-                      <div className="flex-1 text-left min-w-0">
-                        <div className="flex items-center gap-2">
-                          <User className="w-4 h-4 text-blue-500 shrink-0" />
-                          <span className="text-sm font-bold text-slate-800 truncate">{customer.customerName || "Walk-in Customer"}</span>
-                        </div>
-                        {customer.customerMobile && (
-                          <div className="flex items-center gap-1 mt-1 pl-6">
-                            <Phone className="w-3 h-3 text-slate-400" />
-                            <span className="text-xs text-slate-400">{customer.customerMobile}</span>
-                          </div>
-                        )}
-                      </div>
-                      <span className="text-xs text-slate-400 mr-3 shrink-0">{ct.totalInvoices} invoices</span>
-                      {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}
-                    </button>
+            {/* EXCEL-STYLE TABLE */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50">
+                <h2 className="text-base font-semibold text-slate-700">Customer-wise Report</h2>
+                <span className="text-xs font-medium text-slate-500 bg-white border border-slate-200 rounded-full px-2.5 py-1">
+                  {customers.length} customers
+                </span>
+              </div>
 
-                    <div className="grid grid-cols-3 gap-4 px-5 py-3 border-t border-slate-100 bg-slate-50/50">
-                      <SummaryStat label="Sale" value={currency(ct.totalSale)} />
-                      <SummaryStat label="Paid" value={currency(ct.totalPaid)} accent="text-emerald-600" />
-                      <SummaryStat label="Due" value={currency(ct.totalDue)} accent={ct.totalDue > 0 ? "text-red-600" : "text-emerald-600"} />
-                    </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide border-b border-slate-200">
+                      <th className="text-left font-semibold px-4 py-2.5 w-10">#</th>
+                      <th className="text-left font-semibold px-4 py-2.5">Customer</th>
+                      <th className="text-center font-semibold px-4 py-2.5">Invoices</th>
+                      <th className="text-right font-semibold px-4 py-2.5">Sale</th>
+                      <th className="text-right font-semibold px-4 py-2.5">Paid</th>
+                      <th className="text-right font-semibold px-4 py-2.5">Due</th>
+                      <th className="w-10" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {customers.map((customer, idx) => {
+                      const id = getCustomerId(customer, idx);
+                      const isExpanded = !!expandedCustomers[id];
+                      const ct = getCustomerTotals(customer);
+                      const sortedInvoices = [...(customer.invoices || [])].sort(
+                        (a, b) => new Date(b.createdAt) - new Date(a.createdAt)
+                      );
 
-                    {isExpanded && (
-                      <div className="overflow-x-auto border-t border-slate-100">
-                        <table className="w-full text-sm">
-                          <thead>
-                            <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
-                              <th className="text-left font-semibold px-4 py-2.5">Date</th>
-                              <th className="text-left font-semibold px-4 py-2.5">Invoice No</th>
-                              <th className="text-right font-semibold px-4 py-2.5">Grand Total</th>
-                              <th className="text-right font-semibold px-4 py-2.5">Paid</th>
-                              <th className="text-right font-semibold px-4 py-2.5">Due</th>
-                              <th className="text-center font-semibold px-4 py-2.5">Status</th>
+                      return (
+                        <React.Fragment key={id}>
+                          <tr
+                            onClick={() => toggleCustomer(id)}
+                            className={`border-b border-slate-100 cursor-pointer hover:bg-blue-50/50 transition-colors ${
+                              idx % 2 === 1 ? "bg-slate-50/40" : "bg-white"
+                            }`}
+                          >
+                            <td className="px-4 py-3 text-slate-400 align-middle">{idx + 1}</td>
+                            <td className="px-4 py-3 align-middle">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span className="w-9 h-9 rounded-full bg-blue-50 flex items-center justify-center shrink-0">
+                                  <User className="w-4 h-4 text-blue-600" />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-slate-800 truncate capitalize">
+                                    {customer.customerName || "Walk-in Customer"}
+                                  </p>
+                                  {customer.customerMobile && (
+                                    <p className="flex items-center gap-1 text-xs text-slate-400">
+                                      <Phone className="w-3 h-3" />
+                                      {customer.customerMobile}
+                                    </p>
+                                  )}
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-center text-slate-600 align-middle">
+                              {ct.totalInvoices}
+                            </td>
+                            <td className="px-4 py-3 text-right text-slate-700 font-medium whitespace-nowrap align-middle">
+                              {currency(ct.totalSale)}
+                            </td>
+                            <td className="px-4 py-3 text-right text-emerald-600 font-semibold whitespace-nowrap align-middle">
+                              {currency(ct.totalPaid)}
+                            </td>
+                            <td
+                              className={`px-4 py-3 text-right font-bold whitespace-nowrap align-middle ${
+                                ct.totalDue > 0 ? "text-red-600" : "text-emerald-600"
+                              }`}
+                            >
+                              {currency(ct.totalDue)}
+                            </td>
+                            <td className="px-3 py-3 align-middle text-slate-400">
+                              {isExpanded ? (
+                                <ChevronUp className="w-4 h-4" />
+                              ) : (
+                                <ChevronDown className="w-4 h-4" />
+                              )}
+                            </td>
+                          </tr>
+
+                          {isExpanded && (
+                            <tr className="border-b border-slate-100">
+                              <td colSpan={7} className="p-0 bg-slate-50/70">
+                                <div className="px-4 py-3">
+                                  <div className="rounded-xl border border-slate-200 bg-white overflow-hidden overflow-x-auto">
+                                    <table className="w-full text-sm">
+                                      <thead>
+                                        <tr className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide border-b border-slate-200">
+                                          <th className="text-left font-semibold px-4 py-2">Date</th>
+                                          <th className="text-left font-semibold px-4 py-2">Invoice No</th>
+                                          <th className="text-right font-semibold px-4 py-2">Grand Total</th>
+                                          <th className="text-right font-semibold px-4 py-2">Paid</th>
+                                          <th className="text-right font-semibold px-4 py-2">Due</th>
+                                          <th className="text-center font-semibold px-4 py-2">Status</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-slate-100">
+                                        {sortedInvoices.length === 0 ? (
+                                          <tr>
+                                            <td
+                                              colSpan={6}
+                                              className="px-4 py-6 text-center text-slate-400 text-sm"
+                                            >
+                                              No invoices
+                                            </td>
+                                          </tr>
+                                        ) : (
+                                          sortedInvoices.map((inv, i) => {
+                                            const ps = getPaymentStatus(inv);
+                                            return (
+                                              <tr
+                                                key={inv._id || i}
+                                                className="hover:bg-blue-50/40 transition-colors"
+                                              >
+                                                <td className="px-4 py-2 text-slate-600 whitespace-nowrap">
+                                                  {inv.createdAt
+                                                    ? new Date(inv.createdAt).toLocaleDateString("en-IN")
+                                                    : "-"}
+                                                </td>
+                                                <td className="px-4 py-2 text-slate-700 font-medium">
+                                                  #{safe(inv.invoiceNumber)}
+                                                </td>
+                                                <td className="px-4 py-2 text-right text-slate-600">
+                                                  {currency(inv.grandTotal)}
+                                                </td>
+                                                <td className="px-4 py-2 text-right text-emerald-600">
+                                                  {currency(inv.amountPaid)}
+                                                </td>
+                                                <td
+                                                  className={`px-4 py-2 text-right font-semibold ${
+                                                    num(inv.amountDue) > 0
+                                                      ? "text-red-600"
+                                                      : "text-emerald-600"
+                                                  }`}
+                                                >
+                                                  {currency(inv.amountDue)}
+                                                </td>
+                                                <td className="px-4 py-2 text-center">
+                                                  <span
+                                                    className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${statusBg(
+                                                      ps
+                                                    )} ${statusColor(ps)}`}
+                                                  >
+                                                    {ps}
+                                                  </span>
+                                                </td>
+                                              </tr>
+                                            );
+                                          })
+                                        )}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </div>
+                              </td>
                             </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {sortedInvoices.length === 0 ? (
-                              <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400 text-sm">No invoices</td></tr>
-                            ) : (
-                              sortedInvoices.map((inv, i) => {
-                                const ps = getPaymentStatus(inv);
-                                return (
-                                  <tr key={inv._id || i} className="hover:bg-slate-50 transition-colors">
-                                    <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">{inv.createdAt ? new Date(inv.createdAt).toLocaleDateString("en-IN") : "-"}</td>
-                                    <td className="px-4 py-2.5 text-slate-700">{safe(inv.invoiceNumber)}</td>
-                                    <td className="px-4 py-2.5 text-right text-slate-600">{currency(inv.grandTotal)}</td>
-                                    <td className="px-4 py-2.5 text-right text-emerald-600">{currency(inv.amountPaid)}</td>
-                                    <td className={`px-4 py-2.5 text-right font-medium ${num(inv.amountDue) > 0 ? "text-red-600" : "text-emerald-600"}`}>{currency(inv.amountDue)}</td>
-                                    <td className="px-4 py-2.5 text-center">
-                                      <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium capitalize ${statusBg(ps)} ${statusColor(ps)}`}>{ps}</span>
-                                    </td>
-                                  </tr>
-                                );
-                              })
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-slate-100 border-t-2 border-slate-200 text-sm font-bold text-slate-800">
+                      <td className="px-4 py-3" />
+                      <td className="px-4 py-3">Grand Total</td>
+                      <td className="px-4 py-3 text-center">{totals.invoiceCount}</td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {currency(totals.totalSale)}
+                      </td>
+                      <td className="px-4 py-3 text-right text-emerald-600 whitespace-nowrap">
+                        {currency(totals.totalPaid)}
+                      </td>
+                      <td
+                        className={`px-4 py-3 text-right whitespace-nowrap ${
+                          totals.totalDue > 0 ? "text-red-600" : "text-emerald-600"
+                        }`}
+                      >
+                        {currency(totals.totalDue)}
+                      </td>
+                      <td />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>
@@ -608,17 +795,23 @@ export default function DebtorsReportPage() {
 }
 
 // -----------------------------------------
-// Summary stat
+// Stat card
 // -----------------------------------------
-function SummaryStat({ label, value, accent, bold }) {
+const TONES = {
+  neutral: { box: "bg-slate-50 border-slate-100", label: "text-slate-400", value: "text-slate-800" },
+  green: { box: "bg-emerald-50 border-emerald-100", label: "text-emerald-500", value: "text-emerald-600" },
+  red: { box: "bg-red-50 border-red-100", label: "text-red-400", value: "text-red-600" },
+  blue: { box: "bg-blue-50 border-blue-100", label: "text-blue-400", value: "text-blue-600" },
+};
+
+function StatCard({ label, value, tone = "neutral" }) {
+  const t = TONES[tone] || TONES.neutral;
   return (
-    <div>
-      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1">
-        {label}
-      </div>
-      <div className={`${bold ? "text-lg" : "text-base"} font-bold ${accent || "text-slate-800"} truncate`}>
+    <div className={`rounded-xl border px-4 py-2.5 ${t.box}`}>
+      <p className={`text-[11px] font-semibold uppercase tracking-wide ${t.label}`}>{label}</p>
+      <p className={`text-lg lg:text-xl font-extrabold leading-tight mt-0.5 truncate ${t.value}`}>
         {value}
-      </div>
+      </p>
     </div>
   );
 }

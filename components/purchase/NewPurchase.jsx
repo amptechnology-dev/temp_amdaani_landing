@@ -324,6 +324,14 @@ export default function PurchaseFlow() {
         return;
       }
 
+      if (full.isEditLocked) {
+        toast.error(
+          `Edit not allowed: ₹${full.dueCollectedAmount} due payment has already been made on this purchase. Cancel the due payment(s) first.`,
+        );
+        setStep("list");
+        return;
+      }
+
       const normalizedItems = (full.items || []).map((item) => {
         const originalQty = Number(item.quantity ?? item.qty ?? 0);
         return {
@@ -639,7 +647,10 @@ export default function PurchaseFlow() {
       paymentNote={paymentNote}
       setPaymentNote={setPaymentNote}
       paidAmount={paidAmount}
-      setPaidAmount={setPaidAmount}
+      setPaidAmount={(val) => {
+        hasUserEditedPaid.current = true;
+        setPaidAmount(val);
+      }}
       payment={payment}
       handleCreatePurchase={handleCreatePurchase}
       isSubmitting={isSubmitting}

@@ -14,6 +14,7 @@ import {
   ChevronUp,
   Phone,
   Store,
+  WalletCards,
 } from "lucide-react";
 import api from "../../utils/api";
 
@@ -30,7 +31,14 @@ const formatShort = (date) => {
 
 const toInputDate = (date) => {
   if (!date) return "";
-  return new Date(date).toISOString().split("T")[0];
+  const d = new Date(date);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+
+const fromInputDate = (str) => {
+  if (!str) return null;
+  const [y, m, d] = str.split("-").map(Number);
+  return new Date(y, m - 1, d);
 };
 
 const statusColor = (status) =>
@@ -49,7 +57,6 @@ export default function CreditorsReportPage() {
   const [activeRange, setActiveRange] = useState(null); // 'today' | 'yesterday' | 'thisWeek' | null
 
   const [expandedVendors, setExpandedVendors] = useState({});
-
   const [storedata, setStoredata] = useState({});
 
   useEffect(() => {
@@ -202,21 +209,26 @@ export default function CreditorsReportPage() {
 
   const hasData = vendors.length > 0;
 
-  const emptyMessage = !startDate && !endDate
-    ? "Select a date range and tap Generate."
-    : hasFetched
-    ? "No records found for the selected filters."
-    : "Tap Generate to load the report.";
+  const emptyMessage =
+    !startDate && !endDate
+      ? "Select a date range and tap Generate."
+      : hasFetched
+      ? "No records found for the selected filters."
+      : "Tap Generate to load the report.";
 
   // ── PDF export ───────────────────────────────────────────────────────
   const buildHTML = () => {
     const vendorBlocks = vendors
       .map((vendor) => {
-        const invoiceRows = (vendor.invoices || [])
+        const invoiceRows = [...(vendor.invoices || [])]
           .sort((a, b) => new Date(a.date) - new Date(b.date))
           .map((inv) => {
             const sColor =
-              inv.paymentStatus === "paid" ? "#2e7d32" : inv.paymentStatus === "partial" ? "#e65100" : "#c62828";
+              inv.paymentStatus === "paid"
+                ? "#2e7d32"
+                : inv.paymentStatus === "partial"
+                ? "#e65100"
+                : "#c62828";
             return `
               <tr>
                 <td style="padding:6px 10px;font-size:11px;border-bottom:1px solid #eee;">${
@@ -280,11 +292,11 @@ export default function CreditorsReportPage() {
         .chip  { background:#f0f0f0; border:1px solid #ddd; border-radius:12px; padding:4px 10px; font-size:10px; }
         .footer{ margin-top:14px; color:#888; font-size:9px; display:flex; justify-content:space-between; }
         thead th {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    box-shadow: 0 1px 0 #ddd;
-  }
+          position: sticky;
+          top: 0;
+          z-index: 10;
+          box-shadow: 0 1px 0 #ddd;
+        }
       </style></head><body>
         <h2 style="text-align:center;">${storeName}</h2>
         ${address ? `<p style="text-align:center;">${address}${contactNo ? ` | Ph: ${contactNo}` : ""}</p>` : ""}
@@ -345,13 +357,15 @@ export default function CreditorsReportPage() {
         "Total Due": num(v.totalDueAmount),
       }));
       const wsSummary = XLSX.utils.json_to_sheet(summaryData);
-      wsSummary["!cols"] = Object.keys(summaryData[0] || {}).map((k) => ({ wch: Math.max(14, k.length + 2) }));
+      wsSummary["!cols"] = Object.keys(summaryData[0] || {}).map((k) => ({
+        wch: Math.max(14, k.length + 2),
+      }));
       XLSX.utils.book_append_sheet(wb, wsSummary, "Summary");
 
       // Sheet 2: All invoices flat
       const invoiceRows = [];
       vendors.forEach((v) => {
-        (v.invoices || [])
+        [...(v.invoices || [])]
           .sort((a, b) => new Date(a.date) - new Date(b.date))
           .forEach((inv) => {
             invoiceRows.push({
@@ -369,7 +383,9 @@ export default function CreditorsReportPage() {
 
       if (invoiceRows.length) {
         const wsInvoices = XLSX.utils.json_to_sheet(invoiceRows);
-        wsInvoices["!cols"] = Object.keys(invoiceRows[0]).map((k) => ({ wch: Math.max(14, k.length + 2) }));
+        wsInvoices["!cols"] = Object.keys(invoiceRows[0]).map((k) => ({
+          wch: Math.max(14, k.length + 2),
+        }));
         XLSX.utils.book_append_sheet(wb, wsInvoices, "All Invoices");
       }
 
@@ -391,41 +407,74 @@ export default function CreditorsReportPage() {
     }
   };
 
-    return (
-    <div className="h-full flex flex-col overflow-hidden bg-slate-50/40">
+  return (
+    <div className="h-full flex flex-col overflow-hidden bg-slate-50">
       <div className="px-4 md:px-6 pt-4 pb-3 shrink-0">
-        <div className="flex items-center justify-between mb-3">
-          <div className="flex items-center gap-2">
-            <button onClick={() => window.history.back()} className="w-8 h-8 rounded-lg flex items-center justify-center text-slate-500 hover:bg-slate-100">
+        {/* TOP BAR */}
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <button
+              onClick={() => window.history.back()}
+              className="h-9 w-9 shrink-0 rounded-full border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-50"
+            >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <h1 className="text-lg font-bold text-slate-900">Sundry Creditors Report</h1>
+            <div className="min-w-0">
+              <h1 className="text-xl lg:text-2xl font-bold leading-tight text-slate-900">
+                Sundry Creditors Report
+              </h1>
+              <p className="text-sm text-slate-500 hidden sm:block">
+                Vendor-wise purchases, payments and outstanding dues
+              </p>
+            </div>
           </div>
           <div className="flex items-center gap-2">
-            <button onClick={exportPDF} disabled={!hasData || loading} className="h-9 px-3 rounded-lg border border-slate-200 text-red-600 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 text-sm font-medium">
+            <button
+              onClick={exportPDF}
+              disabled={!hasData || loading}
+              className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-red-600 hover:bg-red-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 text-sm font-medium"
+            >
               <FileText className="w-4 h-4" />PDF
             </button>
-            <button onClick={exportExcel} disabled={!hasData || loading} className="h-9 px-3 rounded-lg border border-slate-200 text-emerald-600 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 text-sm font-medium">
+            <button
+              onClick={exportExcel}
+              disabled={!hasData || loading}
+              className="h-9 px-3 rounded-lg border border-slate-200 bg-white text-emerald-600 hover:bg-emerald-50 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5 text-sm font-medium"
+            >
               <FileSpreadsheet className="w-4 h-4" />Excel
             </button>
           </div>
         </div>
 
         {/* Single-row filter toolbar */}
-        <div className="bg-white border border-slate-200/80 rounded-2xl p-3 flex items-center gap-2 flex-wrap">
+        <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-3 flex items-center gap-2 flex-wrap">
           <div className="flex items-center gap-1.5 shrink-0">
             <div className="relative">
               <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-              <input type="date" value={toInputDate(startDate)} max={toInputDate(new Date())}
-                onChange={(e) => { setActiveRange(null); setStartDate(e.target.value ? new Date(e.target.value) : null); }}
-                className="h-9 w-[150px] pl-8 pr-2 rounded-lg border border-slate-200 text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+              <input
+                type="date"
+                value={toInputDate(startDate)}
+                max={toInputDate(new Date())}
+                onChange={(e) => {
+                  setActiveRange(null);
+                  setStartDate(fromInputDate(e.target.value));
+                }}
+                className="h-9 w-[150px] pl-8 pr-2 rounded-lg border border-slate-200 text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+              />
             </div>
             <span className="text-slate-300 text-xs">–</span>
             <div className="relative">
               <Calendar className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none" />
-              <input type="date" value={toInputDate(endDate)} max={toInputDate(new Date())}
-                onChange={(e) => { setActiveRange(null); setEndDate(e.target.value ? new Date(e.target.value) : null); }}
-                className="h-9 w-[150px] pl-8 pr-2 rounded-lg border border-slate-200 text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500" />
+              <input
+                type="date"
+                value={toInputDate(endDate)}
+                max={toInputDate(new Date())}
+                onChange={(e) => {
+                  setActiveRange(null);
+                  setEndDate(fromInputDate(e.target.value));
+                }}
+                className="h-9 w-[150px] pl-8 pr-2 rounded-lg border border-slate-200 text-[13px] text-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+              />
             </div>
           </div>
 
@@ -437,8 +486,16 @@ export default function CreditorsReportPage() {
               { value: "yesterday", label: "Yesterday", fn: applyYesterday },
               { value: "thisWeek", label: "This Week", fn: applyThisWeek },
             ].map((opt) => (
-              <button key={opt.value} onClick={opt.fn} disabled={loading}
-                className={`h-9 px-3 rounded-lg text-[12.5px] font-semibold transition-colors ${activeRange === opt.value ? "bg-blue-50 text-blue-600 border border-blue-200" : "text-slate-500 border border-slate-200 hover:bg-slate-50"}`}>
+              <button
+                key={opt.value}
+                onClick={opt.fn}
+                disabled={loading}
+                className={`h-9 px-3 rounded-lg text-[12.5px] font-semibold transition-colors ${
+                  activeRange === opt.value
+                    ? "bg-blue-50 text-blue-600 border border-blue-200"
+                    : "text-slate-500 border border-slate-200 hover:bg-slate-50"
+                }`}
+              >
                 {opt.label}
               </button>
             ))}
@@ -450,122 +507,262 @@ export default function CreditorsReportPage() {
               { label: "This Month", fn: applyThisMonth },
               { label: "Prev Month", fn: applyPreviousMonth },
             ].map(({ label, fn }) => (
-              <button key={label} onClick={fn} disabled={loading}
-                className="h-9 px-3 rounded-lg border border-slate-200 text-[12.5px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+              <button
+                key={label}
+                onClick={fn}
+                disabled={loading}
+                className="h-9 px-3 rounded-lg border border-slate-200 text-[12.5px] font-medium text-slate-600 hover:bg-slate-50 disabled:opacity-50"
+              >
                 {label}
               </button>
             ))}
           </div>
 
-          <button onClick={clearAll} disabled={loading} title="Clear filters"
-            className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 disabled:opacity-40">
+          <button
+            onClick={clearAll}
+            disabled={loading}
+            title="Clear filters"
+            className="h-9 w-9 shrink-0 rounded-lg border border-slate-200 flex items-center justify-center text-slate-500 hover:bg-slate-50 disabled:opacity-40"
+          >
             <CalendarX2 className="w-4 h-4" />
           </button>
 
-          <button onClick={fetchReport} disabled={loading || (!startDate && !endDate)}
-            className="h-9 px-4 ml-auto shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-[13px] font-semibold flex items-center gap-2 transition-colors">
+          <button
+            onClick={fetchReport}
+            disabled={loading || (!startDate && !endDate)}
+            className="h-9 px-4 ml-auto shrink-0 rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-[13px] font-semibold flex items-center gap-2 transition-colors"
+          >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
             {loading ? "Loading..." : "Generate"}
           </button>
         </div>
       </div>
 
-      {/* ---------------- CONTENT (scrolls internally) ---------------- */}
-      <div className="flex-1 overflow-y-auto px-4 md:px-6 pb-4">
+      {/* ---------------- CONTENT ---------------- */}
+      <div className="flex-1 overflow-y-auto px-4 md:px-6 pb-6">
         {loading ? (
           <div className="flex flex-col items-center justify-center py-20 text-slate-400">
             <RefreshCw className="w-6 h-6 animate-spin mb-2" />
             <span className="text-sm">Loading...</span>
           </div>
         ) : !hasData ? (
-          <div className="flex items-center justify-center py-20 text-slate-400 text-sm text-center">
-            {emptyMessage}
+          <div className="flex flex-col items-center justify-center py-20 text-center px-6 bg-white rounded-2xl border border-slate-200 shadow-sm">
+            <WalletCards className="w-12 h-12 text-slate-200 mb-3" />
+            <p className="text-sm font-semibold text-slate-600">No Data</p>
+            <p className="text-xs text-slate-400 mt-1">{emptyMessage}</p>
           </div>
         ) : (
-          <>
-            <div className="bg-white border border-slate-200/80 rounded-2xl px-5 py-3.5 mb-4">
-              <div className="text-xs text-slate-400 mb-2">{formattedRange}</div>
-              <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-                <SummaryStat label="Vendors" value={String(totals.vendorCount)} />
-                <SummaryStat label="Invoices" value={String(totals.invoiceCount)} />
-                <SummaryStat label="Purchase" value={currency(totals.totalPurchase)} />
-                <SummaryStat label="Paid" value={currency(totals.totalPaid)} accent="text-emerald-600" />
-                <SummaryStat label="Due" value={currency(totals.totalDue)} accent={totals.totalDue > 0 ? "text-red-600" : "text-emerald-600"} bold />
+          <div className="space-y-4">
+            {/* SUMMARY STRIP */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-4 lg:p-5">
+              <div className="flex items-center gap-1.5 text-xs text-slate-400 mb-3">
+                <Calendar className="w-3.5 h-3.5" />
+                {formattedRange}
+              </div>
+              <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+                <StatCard label="Vendors" value={String(totals.vendorCount)} />
+                <StatCard label="Invoices" value={String(totals.invoiceCount)} />
+                <StatCard label="Purchase" value={currency(totals.totalPurchase)} tone="blue" />
+                <StatCard label="Paid" value={currency(totals.totalPaid)} tone="green" />
+                <StatCard
+                  label="Due"
+                  value={currency(totals.totalDue)}
+                  tone={totals.totalDue > 0 ? "red" : "green"}
+                />
               </div>
             </div>
 
-            <div className="space-y-3">
-              {vendors.map((vendor) => {
-                const isExpanded = !!expandedVendors[vendor._id];
-                const sortedInvoices = [...(vendor.invoices || [])].sort((a, b) => new Date(b.date) - new Date(a.date));
-                return (
-                  <div key={vendor._id} className="bg-white border border-slate-200/80 rounded-2xl overflow-hidden">
-                    <button onClick={() => toggleVendor(vendor._id)} className="w-full flex items-center justify-between px-5 py-3.5 hover:bg-slate-50 transition-colors">
-                      <div className="flex-1 text-left min-w-0">
-                        <div className="flex items-center gap-2">
-                          <Store className="w-4 h-4 text-blue-500 shrink-0" />
-                          <span className="text-sm font-bold text-slate-800 truncate">{safe(vendor.vendorName)}</span>
-                        </div>
-                        {(vendor.vendorMobile || vendor.vendorGstNumber) && (
-                          <div className="flex items-center gap-3 mt-1 pl-6">
-                            {vendor.vendorMobile && (
-                              <span className="flex items-center gap-1 text-xs text-slate-400">
-                                <Phone className="w-3 h-3" />{vendor.vendorMobile}
-                              </span>
-                            )}
-                            {vendor.vendorGstNumber && <span className="text-xs text-slate-400">GST: {vendor.vendorGstNumber}</span>}
-                          </div>
-                        )}
-                      </div>
-                      <span className="text-xs text-slate-400 mr-3 shrink-0">{vendor.totalInvoices || 0} invoices</span>
-                      {isExpanded ? <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" /> : <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />}
-                    </button>
+            {/* EXCEL-STYLE TABLE */}
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
+              <div className="flex items-center justify-between px-4 py-3 border-b border-slate-200 bg-slate-50">
+                <h2 className="text-base font-semibold text-slate-700">Vendor-wise Report</h2>
+                <span className="text-xs font-medium text-slate-500 bg-white border border-slate-200 rounded-full px-2.5 py-1">
+                  {vendors.length} vendors
+                </span>
+              </div>
 
-                    <div className="grid grid-cols-3 gap-4 px-5 py-3 border-t border-slate-100 bg-slate-50/50">
-                      <SummaryStat label="Purchase" value={currency(vendor.totalPurchaseAmount)} />
-                      <SummaryStat label="Paid" value={currency(vendor.totalPaidAmount)} accent="text-emerald-600" />
-                      <SummaryStat label="Due" value={currency(vendor.totalDueAmount)} accent={num(vendor.totalDueAmount) > 0 ? "text-red-600" : "text-emerald-600"} />
-                    </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm border-collapse">
+                  <thead>
+                    <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide border-b border-slate-200">
+                      <th className="text-left font-semibold px-4 py-2.5 w-10">#</th>
+                      <th className="text-left font-semibold px-4 py-2.5">Vendor</th>
+                      <th className="text-center font-semibold px-4 py-2.5">Invoices</th>
+                      <th className="text-right font-semibold px-4 py-2.5">Purchase</th>
+                      <th className="text-right font-semibold px-4 py-2.5">Paid</th>
+                      <th className="text-right font-semibold px-4 py-2.5">Due</th>
+                      <th className="w-10" />
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {vendors.map((vendor, idx) => {
+                      const isExpanded = !!expandedVendors[vendor._id];
+                      const sortedInvoices = [...(vendor.invoices || [])].sort(
+                        (a, b) => new Date(b.date) - new Date(a.date)
+                      );
 
-                    {isExpanded && (
-                      <div className="overflow-x-auto border-t border-slate-100">
-                        <table className="w-full text-sm">
-                          <thead>
-                            <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
-                              <th className="text-left font-semibold px-4 py-2.5">Date</th>
-                              <th className="text-left font-semibold px-4 py-2.5">Invoice No</th>
-                              <th className="text-right font-semibold px-4 py-2.5">Grand Total</th>
-                              <th className="text-right font-semibold px-4 py-2.5">Paid</th>
-                              <th className="text-right font-semibold px-4 py-2.5">Due</th>
-                              <th className="text-center font-semibold px-4 py-2.5">Status</th>
+                      return (
+                        <React.Fragment key={vendor._id || idx}>
+                          <tr
+                            onClick={() => toggleVendor(vendor._id)}
+                            className={`border-b border-slate-100 cursor-pointer hover:bg-blue-50/50 transition-colors ${
+                              idx % 2 === 1 ? "bg-slate-50/40" : "bg-white"
+                            }`}
+                          >
+                            <td className="px-4 py-3 text-slate-400 align-middle">{idx + 1}</td>
+                            <td className="px-4 py-3 align-middle">
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span className="w-9 h-9 rounded-full bg-blue-50 flex items-center justify-center shrink-0">
+                                  <Store className="w-4 h-4 text-blue-600" />
+                                </span>
+                                <div className="min-w-0">
+                                  <p className="font-semibold text-slate-800 truncate capitalize">
+                                    {safe(vendor.vendorName)}
+                                  </p>
+                                  <div className="flex items-center gap-3 flex-wrap">
+                                    {vendor.vendorMobile && (
+                                      <p className="flex items-center gap-1 text-xs text-slate-400">
+                                        <Phone className="w-3 h-3" />
+                                        {vendor.vendorMobile}
+                                      </p>
+                                    )}
+                                    {vendor.vendorGstNumber && (
+                                      <p className="text-xs text-slate-400">
+                                        GST: {vendor.vendorGstNumber}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+                            <td className="px-4 py-3 text-center text-slate-600 align-middle">
+                              {vendor.totalInvoices || 0}
+                            </td>
+                            <td className="px-4 py-3 text-right text-slate-700 font-medium whitespace-nowrap align-middle">
+                              {currency(vendor.totalPurchaseAmount)}
+                            </td>
+                            <td className="px-4 py-3 text-right text-emerald-600 font-semibold whitespace-nowrap align-middle">
+                              {currency(vendor.totalPaidAmount)}
+                            </td>
+                            <td
+                              className={`px-4 py-3 text-right font-bold whitespace-nowrap align-middle ${
+                                num(vendor.totalDueAmount) > 0 ? "text-red-600" : "text-emerald-600"
+                              }`}
+                            >
+                              {currency(vendor.totalDueAmount)}
+                            </td>
+                            <td className="px-3 py-3 align-middle text-slate-400">
+                              {isExpanded ? (
+                                <ChevronUp className="w-4 h-4" />
+                              ) : (
+                                <ChevronDown className="w-4 h-4" />
+                              )}
+                            </td>
+                          </tr>
+
+                          {isExpanded && (
+                            <tr className="border-b border-slate-100">
+                              <td colSpan={7} className="p-0 bg-slate-50/70">
+                                <div className="px-4 py-3">
+                                  <div className="rounded-xl border border-slate-200 bg-white overflow-hidden overflow-x-auto">
+                                    <table className="w-full text-sm">
+                                      <thead>
+                                        <tr className="bg-slate-50 text-slate-500 text-[11px] uppercase tracking-wide border-b border-slate-200">
+                                          <th className="text-left font-semibold px-4 py-2">Date</th>
+                                          <th className="text-left font-semibold px-4 py-2">Invoice No</th>
+                                          <th className="text-right font-semibold px-4 py-2">Grand Total</th>
+                                          <th className="text-right font-semibold px-4 py-2">Paid</th>
+                                          <th className="text-right font-semibold px-4 py-2">Due</th>
+                                          <th className="text-center font-semibold px-4 py-2">Status</th>
+                                        </tr>
+                                      </thead>
+                                      <tbody className="divide-y divide-slate-100">
+                                        {sortedInvoices.length === 0 ? (
+                                          <tr>
+                                            <td
+                                              colSpan={6}
+                                              className="px-4 py-6 text-center text-slate-400 text-sm"
+                                            >
+                                              No invoices
+                                            </td>
+                                          </tr>
+                                        ) : (
+                                          sortedInvoices.map((inv, i) => (
+                                            <tr
+                                              key={inv.purchaseId || i}
+                                              className="hover:bg-blue-50/40 transition-colors"
+                                            >
+                                              <td className="px-4 py-2 text-slate-600 whitespace-nowrap">
+                                                {inv.date
+                                                  ? new Date(inv.date).toLocaleDateString("en-IN")
+                                                  : "-"}
+                                              </td>
+                                              <td className="px-4 py-2 text-slate-700 font-medium">
+                                                #{safe(inv.invoiceNo)}
+                                              </td>
+                                              <td className="px-4 py-2 text-right text-slate-600">
+                                                {currency(inv.grandTotal)}
+                                              </td>
+                                              <td className="px-4 py-2 text-right text-emerald-600">
+                                                {currency(inv.amountPaid)}
+                                              </td>
+                                              <td
+                                                className={`px-4 py-2 text-right font-semibold ${
+                                                  num(inv.amountDue) > 0
+                                                    ? "text-red-600"
+                                                    : "text-emerald-600"
+                                                }`}
+                                              >
+                                                {currency(inv.amountDue)}
+                                              </td>
+                                              <td className="px-4 py-2 text-center">
+                                                <span
+                                                  className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase ${statusBg(
+                                                    inv.paymentStatus
+                                                  )} ${statusColor(inv.paymentStatus)}`}
+                                                >
+                                                  {safe(inv.paymentStatus)}
+                                                </span>
+                                              </td>
+                                            </tr>
+                                          ))
+                                        )}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </div>
+                              </td>
                             </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {sortedInvoices.length === 0 ? (
-                              <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400 text-sm">No invoices</td></tr>
-                            ) : (
-                              sortedInvoices.map((inv, idx) => (
-                                <tr key={inv.purchaseId || idx} className="hover:bg-slate-50 transition-colors">
-                                  <td className="px-4 py-2.5 text-slate-600 whitespace-nowrap">{inv.date ? new Date(inv.date).toLocaleDateString("en-IN") : "-"}</td>
-                                  <td className="px-4 py-2.5 text-slate-700">{safe(inv.invoiceNo)}</td>
-                                  <td className="px-4 py-2.5 text-right text-slate-600">{currency(inv.grandTotal)}</td>
-                                  <td className="px-4 py-2.5 text-right text-emerald-600">{currency(inv.amountPaid)}</td>
-                                  <td className={`px-4 py-2.5 text-right font-medium ${num(inv.amountDue) > 0 ? "text-red-600" : "text-emerald-600"}`}>{currency(inv.amountDue)}</td>
-                                  <td className="px-4 py-2.5 text-center">
-                                    <span className={`inline-block px-2 py-0.5 rounded-full text-xs font-medium capitalize ${statusBg(inv.paymentStatus)} ${statusColor(inv.paymentStatus)}`}>{safe(inv.paymentStatus)}</span>
-                                  </td>
-                                </tr>
-                              ))
-                            )}
-                          </tbody>
-                        </table>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                          )}
+                        </React.Fragment>
+                      );
+                    })}
+                  </tbody>
+                  <tfoot>
+                    <tr className="bg-slate-100 border-t-2 border-slate-200 text-sm font-bold text-slate-800">
+                      <td className="px-4 py-3" />
+                      <td className="px-4 py-3">Grand Total</td>
+                      <td className="px-4 py-3 text-center">{totals.invoiceCount}</td>
+                      <td className="px-4 py-3 text-right whitespace-nowrap">
+                        {currency(totals.totalPurchase)}
+                      </td>
+                      <td className="px-4 py-3 text-right text-emerald-600 whitespace-nowrap">
+                        {currency(totals.totalPaid)}
+                      </td>
+                      <td
+                        className={`px-4 py-3 text-right whitespace-nowrap ${
+                          totals.totalDue > 0 ? "text-red-600" : "text-emerald-600"
+                        }`}
+                      >
+                        {currency(totals.totalDue)}
+                      </td>
+                      <td />
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
             </div>
-          </>
+          </div>
         )}
       </div>
     </div>
@@ -573,17 +770,23 @@ export default function CreditorsReportPage() {
 }
 
 // -----------------------------------------
-// Summary stat
+// Stat card
 // -----------------------------------------
-function SummaryStat({ label, value, accent, bold }) {
+const TONES = {
+  neutral: { box: "bg-slate-50 border-slate-100", label: "text-slate-400", value: "text-slate-800" },
+  green: { box: "bg-emerald-50 border-emerald-100", label: "text-emerald-500", value: "text-emerald-600" },
+  red: { box: "bg-red-50 border-red-100", label: "text-red-400", value: "text-red-600" },
+  blue: { box: "bg-blue-50 border-blue-100", label: "text-blue-400", value: "text-blue-600" },
+};
+
+function StatCard({ label, value, tone = "neutral" }) {
+  const t = TONES[tone] || TONES.neutral;
   return (
-    <div>
-      <div className="text-[11px] font-semibold text-slate-400 uppercase tracking-wide mb-1">
-        {label}
-      </div>
-      <div className={`${bold ? "text-lg" : "text-base"} font-bold ${accent || "text-slate-800"} truncate`}>
+    <div className={`rounded-xl border px-4 py-2.5 ${t.box}`}>
+      <p className={`text-[11px] font-semibold uppercase tracking-wide ${t.label}`}>{label}</p>
+      <p className={`text-lg lg:text-xl font-extrabold leading-tight mt-0.5 truncate ${t.value}`}>
         {value}
-      </div>
+      </p>
     </div>
   );
 }

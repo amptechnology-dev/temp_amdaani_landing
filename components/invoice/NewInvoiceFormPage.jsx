@@ -125,37 +125,21 @@ function StockBadge({ stock }) {
   );
 }
 
-// Purchase rate label: ₹500.00 (Incl. 5% GST) / (Excl. 12% GST) / (No GST)
 const purchaseRateLabel = (p) => {
   const cost = Number(p?.costPrice ?? 0);
   const gst = Number(p?.purchaseGstRate ?? 0);
   const incl = Boolean(p?.isPurchaseTaxInclusive);
-  return `₹${cost.toFixed(2)} (${
-    gst > 0 ? `${incl ? "Incl." : "Excl."} ${gst}% GST` : "No GST"
-  })`;
+  return `₹${cost.toFixed(2)}${
+    gst > 0 ? ` (${incl ? "Inc." : "Exc."} GST ${gst}%)` : ""
+  }`;
 };
 
 function PurchaseRateInfo({ product }) {
   if (!product) return null;
-  const cost = Number(product.costPrice ?? 0);
-  const gst = Number(product.purchaseGstRate ?? 0);
-  const incl = Boolean(product.isPurchaseTaxInclusive);
-  const divisor = 1 + gst / 100;
-  const base = incl && gst > 0 ? cost / divisor : cost;
-  const gross = incl ? cost : cost * divisor;
-
   return (
-    <div className="mt-1 w-fit rounded-md border border-amber-200 bg-amber-50 px-2 py-1 text-[11px] text-amber-800">
-      <p className="font-semibold">
-        Purchase Rate: {purchaseRateLabel(product)}
-      </p>
-      {gst > 0 && (
-        <p>
-          Base ₹{base.toFixed(2)} + GST ₹{(gross - base).toFixed(2)} = ₹
-          {gross.toFixed(2)}
-        </p>
-      )}
-    </div>
+    <p className="mt-1 w-fit rounded-md border border-amber-200 bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-800">
+      Purchase Rate: {purchaseRateLabel(product)}
+    </p>
   );
 }
 
@@ -2168,7 +2152,7 @@ export default function NewInvoiceFormPage({
 
         {/* Invoice Summary — Preview + Save & Continue + Create/Update, F6 shortcut */}
         <Card className="rounded-2xl border-slate-200 shadow-md overflow-hidden ring-1 ring-blue-100">
-          <CardContent className="pt-4">
+          <CardContent className="pt-4 blue-primary-btn">
             <InvoiceSummary
               discount={discount}
               setDiscount={setDiscount}
@@ -2230,6 +2214,15 @@ export default function NewInvoiceFormPage({
         open={showCustomerRequiredModal}
         onClose={() => setShowCustomerRequiredModal(false)}
       />
+      <style jsx global>{`
+        .blue-primary-btn button.bg-primary {
+          background-color: #2563eb !important;
+          color: #fff !important;
+        }
+        .blue-primary-btn button.bg-primary:hover:not(:disabled) {
+          background-color: #1d4ed8 !important;
+        }
+      `}</style>
     </div>
   );
 }
