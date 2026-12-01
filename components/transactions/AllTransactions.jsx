@@ -1099,8 +1099,7 @@ export default function AllTransactionsPage() {
           <DialogHeader>
             <DialogTitle>Cancel Payment</DialogTitle>
             <DialogDescription>
-              Cancel {formatAmount(reverseTarget?.amount)} and restore{" "}
-              {isVendorDialog ? "purchase" : "invoice"} dues.
+              Put your reason...
             </DialogDescription>
           </DialogHeader>
 

@@ -587,8 +587,7 @@ export default function PaymentTransactionsPage({
           <DialogHeader>
             <DialogTitle>Cancel Payment</DialogTitle>
             <DialogDescription>
-              Cancel {formatAmount(reverseTarget?.amount)} and restore{" "}
-              {cfg.dueWord} dues.
+              Put your reason...
             </DialogDescription>
           </DialogHeader>
 
