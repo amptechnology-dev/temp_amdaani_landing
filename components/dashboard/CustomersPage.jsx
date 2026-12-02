@@ -127,6 +127,31 @@ const mapListResponse = (res, pageSize) => ({
     res.data?.totalPages || Math.ceil((res.data?.total || 0) / pageSize) || 1,
 });
 
+// range: "today" | "thisWeek" (browser local time, week Sunday theke shuru)
+const getRangeTimestamps = (range) => {
+  const now = new Date();
+  const start = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    0,
+    0,
+    0,
+    0,
+  );
+  if (range === "thisWeek") start.setDate(start.getDate() - start.getDay());
+  const end = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    23,
+    59,
+    59,
+    999,
+  );
+  return { startDate: start.getTime(), endDate: end.getTime() };
+};
+
 const fetchAllCustomers = async (opts) => {
   const res = await api.get("/customer", { params: buildParams(opts) });
   return mapListResponse(res, opts.pageSize);
@@ -139,7 +164,10 @@ const fetchDueCustomers = async (opts) => {
 
 const fetchDueReceivedCustomers = async (opts) => {
   const res = await api.get("/invoice/due-received/customers", {
-    params: buildParams(opts),
+    params: {
+      ...buildParams(opts),
+      ...getRangeTimestamps(opts.range || "today"),
+    },
   });
   return {
     items: res.data?.docs || [],
@@ -194,6 +222,7 @@ export default function CustomersPage() {
   const [isCustomerDialogOpen, setIsCustomerDialogOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isUpdate, setIsUpdate] = useState(false);
+  const [dueRange, setDueRange] = useState("today"); // "today" | "thisWeek"
 
   const [allCustomersData, setAllCustomersData] = useState({
     items: [],
@@ -217,16 +246,26 @@ export default function CustomersPage() {
 
   const debouncedSearch = useDebounce(searchTerm, 500);
 
-  const fetchParams = { page, pageSize, search: debouncedSearch.trim() };
+  const fetchParams = {
+    page,
+    pageSize,
+    search: debouncedSearch.trim(),
+    range: dueRange,
+  };
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, activeFilter]);
+  }, [debouncedSearch, activeFilter, dueRange]);
 
   useEffect(() => {
     if (!authState?.isAuthenticated) return;
     let cancelled = false;
-    const params = { page, pageSize, search: debouncedSearch.trim() };
+    const params = {
+      page,
+      pageSize,
+      search: debouncedSearch.trim(),
+      range: dueRange,
+    };
 
     const load = async (fetcher, setData, setLoading, label) => {
       try {
@@ -263,7 +302,7 @@ export default function CustomersPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, pageSize, debouncedSearch, authState?.isAuthenticated]);
+  }, [page, pageSize, debouncedSearch, dueRange, authState?.isAuthenticated]);
 
   const refreshData = async () => {
     setIsRefreshing(true);
@@ -321,9 +360,9 @@ export default function CustomersPage() {
     mutationFn: (id) => api.delete(`/customer/id/${id}`),
     onSuccess: () => {
       Promise.all([
-        fetchAllCustomers({ page, pageSize }),
-        fetchDueCustomers({ page, pageSize }),
-        fetchDueReceivedCustomers({ page, pageSize }),
+        fetchAllCustomers(fetchParams),
+        fetchDueCustomers(fetchParams),
+        fetchDueReceivedCustomers(fetchParams),
       ]).then(([allData, dueData, dueReceivedData]) => {
         setAllCustomersData(allData);
         setDueCustomersData(dueData);
@@ -373,9 +412,9 @@ export default function CustomersPage() {
         setIsUpdate(false);
 
         const [allData, dueData, dueReceivedData] = await Promise.all([
-          fetchAllCustomers({ page, pageSize }),
-          fetchDueCustomers({ page, pageSize }),
-          fetchDueReceivedCustomers({ page, pageSize }),
+          fetchAllCustomers(fetchParams),
+          fetchDueCustomers(fetchParams),
+          fetchDueReceivedCustomers(fetchParams),
         ]);
         setAllCustomersData(allData);
         setDueCustomersData(dueData);
@@ -558,6 +597,29 @@ export default function CustomersPage() {
         })}
       </div>
 
+      {/* Due Received: Today / This Week toggle */}
+      {activeFilter === "dueReceived" && (
+        <div className="flex items-center gap-2 mb-3">
+          <span className="text-xs text-slate-400">Payments received:</span>
+          {[
+            { key: "today", label: "Today" },
+            { key: "thisWeek", label: "This Week" },
+          ].map((r) => (
+            <button
+              key={r.key}
+              onClick={() => setDueRange(r.key)}
+              className={`h-8 px-3 rounded-lg text-[12.5px] font-semibold border transition-colors ${
+                dueRange === r.key
+                  ? "bg-blue-50 text-blue-600 border-blue-200"
+                  : "bg-white text-slate-500 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* ===== Excel-style dense table ===== */}
       <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
         <div className="flex items-center justify-between px-3 py-2.5 border-b border-slate-200 bg-slate-50">
@@ -597,7 +659,9 @@ export default function CustomersPage() {
                 <p className="text-sm text-slate-400 max-w-xs mt-0.5">
                   {searchTerm
                     ? `No customers match "${searchTerm}".`
-                    : "Customers who have paid their due amounts will appear here."}
+                    : dueRange === "today"
+                      ? "No due payments received today."
+                      : "No due payments received this week."}
                 </p>
               </>
             ) : (

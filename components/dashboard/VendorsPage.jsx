@@ -142,6 +142,31 @@ const mapListResponse = (res, pageSize) => ({
     res.data?.totalPages || Math.ceil((res.data?.total || 0) / pageSize) || 1,
 });
 
+// range: "today" | "thisWeek" (browser local time, week Sunday theke shuru)
+const getRangeTimestamps = (range) => {
+  const now = new Date();
+  const start = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    0,
+    0,
+    0,
+    0,
+  );
+  if (range === "thisWeek") start.setDate(start.getDate() - start.getDay());
+  const end = new Date(
+    now.getFullYear(),
+    now.getMonth(),
+    now.getDate(),
+    23,
+    59,
+    59,
+    999,
+  );
+  return { startDate: start.getTime(), endDate: end.getTime() };
+};
+
 const fetchAllVendors = async (opts) => {
   const res = await api.get("/vendor", { params: buildParams(opts) });
   return mapListResponse(res, opts.pageSize);
@@ -154,7 +179,10 @@ const fetchDueVendors = async (opts) => {
 
 const fetchDuePaidVendors = async (opts) => {
   const res = await api.get("/purchase/due-paid/vendors", {
-    params: buildParams(opts),
+    params: {
+      ...buildParams(opts),
+      ...getRangeTimestamps(opts.range || "today"),
+    },
   });
   return {
     items: res.data?.docs || [],
@@ -208,6 +236,7 @@ export default function VendorsPage() {
   const [isVendorDialogOpen, setIsVendorDialogOpen] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isUpdate, setIsUpdate] = useState(false);
+  const [dueRange, setDueRange] = useState("today"); // "today" | "thisWeek"
 
   const [allVendorsData, setAllVendorsData] = useState({
     items: [],
@@ -230,16 +259,26 @@ export default function VendorsPage() {
   const [isLoadingDuePaid, setIsLoadingDuePaid] = useState(true);
 
   const debouncedSearch = useDebounce(searchTerm, 500);
-  const fetchParams = { page, pageSize, search: debouncedSearch.trim() };
+  const fetchParams = {
+    page,
+    pageSize,
+    search: debouncedSearch.trim(),
+    range: dueRange,
+  };
 
   useEffect(() => {
     setPage(1);
-  }, [debouncedSearch, activeFilter]);
+  }, [debouncedSearch, activeFilter, dueRange]);
 
   useEffect(() => {
     if (!authState?.isAuthenticated) return;
     let cancelled = false;
-    const params = { page, pageSize, search: debouncedSearch.trim() };
+    const params = {
+      page,
+      pageSize,
+      search: debouncedSearch.trim(),
+      range: dueRange,
+    };
 
     const load = async (fetcher, setData, setLoading, label) => {
       try {
@@ -266,7 +305,7 @@ export default function VendorsPage() {
     return () => {
       cancelled = true;
     };
-  }, [page, pageSize, debouncedSearch, authState?.isAuthenticated]);
+  }, [page, pageSize, debouncedSearch, dueRange, authState?.isAuthenticated]);
 
   const refreshData = async () => {
     setIsRefreshing(true);
@@ -305,9 +344,9 @@ export default function VendorsPage() {
     mutationFn: (id) => api.delete(`/vendor/id/${id}`),
     onSuccess: () => {
       Promise.all([
-        fetchAllVendors({ page, pageSize }),
-        fetchDueVendors({ page, pageSize }),
-        fetchDuePaidVendors({ page, pageSize }),
+        fetchAllVendors(fetchParams),
+        fetchDueVendors(fetchParams),
+        fetchDuePaidVendors(fetchParams),
       ]).then(([allData, dueData, duePaidData]) => {
         setAllVendorsData(allData);
         setDueVendorsData(dueData);
@@ -358,9 +397,9 @@ export default function VendorsPage() {
         setIsUpdate(false);
 
         const [allData, dueData, duePaidData] = await Promise.all([
-          fetchAllVendors({ page, pageSize }),
-          fetchDueVendors({ page, pageSize }),
-          fetchDuePaidVendors({ page, pageSize }),
+          fetchAllVendors(fetchParams),
+          fetchDueVendors(fetchParams),
+          fetchDuePaidVendors(fetchParams),
         ]);
         setAllVendorsData(allData);
         setDueVendorsData(dueData);
@@ -540,6 +579,29 @@ export default function VendorsPage() {
         })}
       </div>
 
+      {/* Due Paid: Today / This Week toggle */}
+      {activeFilter === "duePaid" && (
+        <div className="flex items-center gap-2 mb-3">
+          <span className="text-xs text-slate-400">Payments made:</span>
+          {[
+            { key: "today", label: "Today" },
+            { key: "thisWeek", label: "This Week" },
+          ].map((r) => (
+            <button
+              key={r.key}
+              onClick={() => setDueRange(r.key)}
+              className={`h-8 px-3 rounded-lg text-[12.5px] font-semibold border transition-colors ${
+                dueRange === r.key
+                  ? "bg-blue-50 text-blue-600 border-blue-200"
+                  : "bg-white text-slate-500 border-slate-200 hover:bg-slate-50"
+              }`}
+            >
+              {r.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* ===== Excel-style dense table ===== */}
       <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
         <div className="flex items-center justify-between px-3 py-2.5 border-b border-slate-200 bg-slate-50">
@@ -579,7 +641,9 @@ export default function VendorsPage() {
                 <p className="text-sm text-slate-400 max-w-xs mt-0.5">
                   {searchTerm
                     ? `No vendors match "${searchTerm}".`
-                    : "Vendors you have paid dues to will appear here."}
+                    : dueRange === "today"
+                      ? "No due payments made today."
+                      : "No due payments made this week."}
                 </p>
               </>
             ) : (
