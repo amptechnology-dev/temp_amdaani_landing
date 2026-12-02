@@ -114,38 +114,33 @@ const customerSchema = Yup.object().shape({
     .nullable(),
 });
 
-// Fetch customers functions
-const fetchAllCustomers = async ({ page, pageSize }) => {
-  const res = await api.get("/customer", {
-    params: { page, limit: pageSize },
-  });
+const buildParams = ({ page, pageSize, search }) => ({
+  page,
+  limit: pageSize,
+  ...(search ? { search } : {}),
+});
 
-  return {
-    items: res.data?.docs || res.data?.customers || [],
-    total: res.data?.total || res.data?.totalDocs || 0,
-    totalPages:
-      res.data?.totalPages || Math.ceil((res.data?.total || 0) / pageSize),
-  };
+const mapListResponse = (res, pageSize) => ({
+  items: res.data?.docs || res.data?.customers || [],
+  total: res.data?.total || res.data?.totalDocs || 0,
+  totalPages:
+    res.data?.totalPages || Math.ceil((res.data?.total || 0) / pageSize) || 1,
+});
+
+const fetchAllCustomers = async (opts) => {
+  const res = await api.get("/customer", { params: buildParams(opts) });
+  return mapListResponse(res, opts.pageSize);
 };
 
-const fetchDueCustomers = async ({ page, pageSize }) => {
-  const res = await api.get("/customer/due", {
-    params: { page, limit: pageSize },
-  });
-
-  return {
-    items: res.data?.docs || res.data?.customers || [],
-    total: res.data?.total || res.data?.totalDocs || 0,
-    totalPages:
-      res.data?.totalPages || Math.ceil((res.data?.total || 0) / pageSize),
-  };
+const fetchDueCustomers = async (opts) => {
+  const res = await api.get("/customer/due", { params: buildParams(opts) });
+  return mapListResponse(res, opts.pageSize);
 };
 
-const fetchDueReceivedCustomers = async ({ page, pageSize }) => {
+const fetchDueReceivedCustomers = async (opts) => {
   const res = await api.get("/invoice/due-received/customers", {
-    params: { page, limit: pageSize },
+    params: buildParams(opts),
   });
-
   return {
     items: res.data?.docs || [],
     total: res.data?.totalDocs || 0,
@@ -222,67 +217,61 @@ export default function CustomersPage() {
 
   const debouncedSearch = useDebounce(searchTerm, 500);
 
+  const fetchParams = { page, pageSize, search: debouncedSearch.trim() };
+
   useEffect(() => {
     setPage(1);
   }, [debouncedSearch, activeFilter]);
 
   useEffect(() => {
     if (!authState?.isAuthenticated) return;
+    let cancelled = false;
+    const params = { page, pageSize, search: debouncedSearch.trim() };
 
-    const fetchAllData = async () => {
+    const load = async (fetcher, setData, setLoading, label) => {
       try {
-        setIsLoadingAll(true);
-        const allData = await fetchAllCustomers({ page, pageSize });
-        setAllCustomersData(allData);
+        setLoading(true);
+        const data = await fetcher(params);
+        if (!cancelled) setData(data);
       } catch (error) {
-        toast.error(
-          `Failed to load all customers: ${extractErrorMessage(error)}`,
-        );
+        if (!cancelled)
+          toast.error(`Failed to load ${label}: ${extractErrorMessage(error)}`);
       } finally {
-        setIsLoadingAll(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
-    const fetchDueData = async () => {
-      try {
-        setIsLoadingDue(true);
-        const dueData = await fetchDueCustomers({ page, pageSize });
-        setDueCustomersData(dueData);
-      } catch (error) {
-        toast.error(
-          `Failed to load due customers: ${extractErrorMessage(error)}`,
-        );
-      } finally {
-        setIsLoadingDue(false);
-      }
-    };
+    load(
+      fetchAllCustomers,
+      setAllCustomersData,
+      setIsLoadingAll,
+      "all customers",
+    );
+    load(
+      fetchDueCustomers,
+      setDueCustomersData,
+      setIsLoadingDue,
+      "due customers",
+    );
+    load(
+      fetchDueReceivedCustomers,
+      setDueReceivedCustomersData,
+      setIsLoadingDueReceived,
+      "due received customers",
+    );
 
-    const fetchDueReceivedData = async () => {
-      try {
-        setIsLoadingDueReceived(true);
-        const data = await fetchDueReceivedCustomers({ page, pageSize });
-        setDueReceivedCustomersData(data);
-      } catch (error) {
-        toast.error(
-          `Failed to load due received customers: ${extractErrorMessage(error)}`,
-        );
-      } finally {
-        setIsLoadingDueReceived(false);
-      }
+    return () => {
+      cancelled = true;
     };
-
-    fetchAllData();
-    fetchDueData();
-    fetchDueReceivedData();
-  }, [page, pageSize, authState?.isAuthenticated]);
+  }, [page, pageSize, debouncedSearch, authState?.isAuthenticated]);
 
   const refreshData = async () => {
     setIsRefreshing(true);
     try {
       const [allData, dueData, dueReceivedData] = await Promise.all([
-        fetchAllCustomers({ page, pageSize }),
-        fetchDueCustomers({ page, pageSize }),
-        fetchDueReceivedCustomers({ page, pageSize }),
+        fetchAllCustomers(fetchParams),
+        fetchDueCustomers(fetchParams),
+        fetchDueReceivedCustomers(fetchParams),
       ]);
       setAllCustomersData(allData);
       setDueCustomersData(dueData);
@@ -444,17 +433,7 @@ export default function CustomersPage() {
   const totalCustomers = allCustomersData.total;
   const totalDueCustomers = dueCustomersData.total;
 
-  const filteredCustomers = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return customers;
-    return customers.filter(
-      (customer) =>
-        customer.name?.toLowerCase().includes(q) ||
-        customer.mobile?.toLowerCase().includes(q) ||
-        customer.gstNumber?.toLowerCase().includes(q) ||
-        customer.address?.toLowerCase().includes(q),
-    );
-  }, [customers, searchTerm]);
+  const filteredCustomers = customers;
 
   // Filter chips — All / Due / Due Received
   const chips = [
@@ -515,7 +494,7 @@ export default function CustomersPage() {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <Input
-            placeholder="Search by name or phone number…"
+            placeholder="Search by name, phone or invoice number…"
             className="pl-9 h-9 text-sm rounded-lg"
             value={searchTerm}
             onChange={handleSearchChange}
@@ -644,9 +623,7 @@ export default function CustomersPage() {
                   <th className="text-left font-semibold px-3 py-2">
                     Customer
                   </th>
-                  <th className="text-left font-semibold px-3 py-2">
-                    Contact
-                  </th>
+                  <th className="text-left font-semibold px-3 py-2">Contact</th>
                   <th className="text-left font-semibold px-3 py-2">
                     Location
                   </th>
@@ -674,7 +651,9 @@ export default function CustomersPage() {
                   const dColor = isDueReceivedView
                     ? "#059669"
                     : getDueSeverity(dueAmount);
-                  const rank = getCustomerRank(customer._id);
+                  const rank = debouncedSearch.trim()
+                    ? 0
+                    : getCustomerRank(customer._id);
 
                   return (
                     <motion.tr

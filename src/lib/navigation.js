@@ -21,6 +21,7 @@ import {
   ShieldCheck,
   HandCoins,
   ClipboardList,
+  Ban,
 } from "lucide-react";
 
 // -----------------------------------------
@@ -99,6 +100,21 @@ export const reportSubItems = [
     title: "Due Collection Report",
     url: "/dashboard/reports/due-collection-report",
     icon: HandCoins,
+  },
+  {
+    key: "cancelled-sales",
+    title: "Cancelled Sales Report",
+    url: "/dashboard/reports/cancelled-sales",
+    icon: Ban,
+  },
+  {
+    key: "cancelled-purchase",
+    title: "Cancelled Purchase Report",
+    url: "/dashboard/reports/cancelled-purchase",
+    icon: Ban,
+    requiresPurchaseOrder: true,
+    feature: "purchaseManagement",
+    hideForStaff: true,
   },
 ];
 

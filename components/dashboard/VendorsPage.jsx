@@ -129,36 +129,33 @@ const vendorSchema = Yup.object().shape({
     .nullable(),
 });
 
-// Fetch vendors functions
-const fetchAllVendors = async ({ page, pageSize }) => {
-  const res = await api.get("/vendor", { params: { page, limit: pageSize } });
+const buildParams = ({ page, pageSize, search }) => ({
+  page,
+  limit: pageSize,
+  ...(search ? { search } : {}),
+});
 
-  return {
-    items: res.data?.docs || res.data?.vendors || [],
-    total: res.data?.total || res.data?.totalDocs || 0,
-    totalPages:
-      res.data?.totalPages || Math.ceil((res.data?.total || 0) / pageSize),
-  };
+const mapListResponse = (res, pageSize) => ({
+  items: res.data?.docs || res.data?.vendors || [],
+  total: res.data?.total || res.data?.totalDocs || 0,
+  totalPages:
+    res.data?.totalPages || Math.ceil((res.data?.total || 0) / pageSize) || 1,
+});
+
+const fetchAllVendors = async (opts) => {
+  const res = await api.get("/vendor", { params: buildParams(opts) });
+  return mapListResponse(res, opts.pageSize);
 };
 
-const fetchDueVendors = async ({ page, pageSize }) => {
-  const res = await api.get("/vendor/due", {
-    params: { page, limit: pageSize },
-  });
-
-  return {
-    items: res.data?.docs || res.data?.vendors || [],
-    total: res.data?.total || res.data?.totalDocs || 0,
-    totalPages:
-      res.data?.totalPages || Math.ceil((res.data?.total || 0) / pageSize),
-  };
+const fetchDueVendors = async (opts) => {
+  const res = await api.get("/vendor/due", { params: buildParams(opts) });
+  return mapListResponse(res, opts.pageSize);
 };
 
-const fetchDuePaidVendors = async ({ page, pageSize }) => {
+const fetchDuePaidVendors = async (opts) => {
   const res = await api.get("/purchase/due-paid/vendors", {
-    params: { page, limit: pageSize },
+    params: buildParams(opts),
   });
-
   return {
     items: res.data?.docs || [],
     total: res.data?.totalDocs || 0,
@@ -233,6 +230,7 @@ export default function VendorsPage() {
   const [isLoadingDuePaid, setIsLoadingDuePaid] = useState(true);
 
   const debouncedSearch = useDebounce(searchTerm, 500);
+  const fetchParams = { page, pageSize, search: debouncedSearch.trim() };
 
   useEffect(() => {
     setPage(1);
@@ -240,59 +238,43 @@ export default function VendorsPage() {
 
   useEffect(() => {
     if (!authState?.isAuthenticated) return;
+    let cancelled = false;
+    const params = { page, pageSize, search: debouncedSearch.trim() };
 
-    const fetchAllData = async () => {
+    const load = async (fetcher, setData, setLoading, label) => {
       try {
-        setIsLoadingAll(true);
-        const allData = await fetchAllVendors({ page, pageSize });
-        setAllVendorsData(allData);
+        setLoading(true);
+        const data = await fetcher(params);
+        if (!cancelled) setData(data);
       } catch (error) {
-        toast.error(`Failed to load vendors: ${extractErrorMessage(error)}`);
+        if (!cancelled)
+          toast.error(`Failed to load ${label}: ${extractErrorMessage(error)}`);
       } finally {
-        setIsLoadingAll(false);
+        if (!cancelled) setLoading(false);
       }
     };
 
-    const fetchDueData = async () => {
-      try {
-        setIsLoadingDue(true);
-        const dueData = await fetchDueVendors({ page, pageSize });
-        setDueVendorsData(dueData);
-      } catch (error) {
-        toast.error(
-          `Failed to load due vendors: ${extractErrorMessage(error)}`,
-        );
-      } finally {
-        setIsLoadingDue(false);
-      }
-    };
+    load(fetchAllVendors, setAllVendorsData, setIsLoadingAll, "vendors");
+    load(fetchDueVendors, setDueVendorsData, setIsLoadingDue, "due vendors");
+    load(
+      fetchDuePaidVendors,
+      setDuePaidVendorsData,
+      setIsLoadingDuePaid,
+      "due paid vendors",
+    );
 
-    const fetchDuePaidData = async () => {
-      try {
-        setIsLoadingDuePaid(true);
-        const data = await fetchDuePaidVendors({ page, pageSize });
-        setDuePaidVendorsData(data);
-      } catch (error) {
-        toast.error(
-          `Failed to load due paid vendors: ${extractErrorMessage(error)}`,
-        );
-      } finally {
-        setIsLoadingDuePaid(false);
-      }
+    return () => {
+      cancelled = true;
     };
-
-    fetchAllData();
-    fetchDueData();
-    fetchDuePaidData();
-  }, [page, pageSize, authState?.isAuthenticated]);
+  }, [page, pageSize, debouncedSearch, authState?.isAuthenticated]);
 
   const refreshData = async () => {
     setIsRefreshing(true);
     try {
       const [allData, dueData, duePaidData] = await Promise.all([
-        fetchAllVendors({ page, pageSize }),
-        fetchDueVendors({ page, pageSize }),
-        fetchDuePaidVendors({ page, pageSize }),
+        fetchAllVendors(fetchParams),
+        fetchDueVendors(fetchParams),
+        fetchDuePaidVendors(fetchParams),
       ]);
       setAllVendorsData(allData);
       setDueVendorsData(dueData);
@@ -434,18 +416,7 @@ export default function VendorsPage() {
   const totalVendors = allVendorsData.total;
   const totalDueVendorsCount = dueVendorsData.total;
 
-  const filteredVendors = useMemo(() => {
-    const q = searchTerm.trim().toLowerCase();
-    if (!q) return vendors;
-    return vendors.filter(
-      (vendor) =>
-        vendor.name?.toLowerCase().includes(q) ||
-        vendor.mobile?.toLowerCase().includes(q) ||
-        vendor.gstNumber?.toLowerCase().includes(q) ||
-        vendor.address?.toLowerCase().includes(q) ||
-        vendor.state?.toLowerCase().includes(q),
-    );
-  }, [vendors, searchTerm]);
+  const filteredVendors = vendors;
 
   const chips = [
     { key: "all", label: "All Vendors", icon: Building2, count: totalVendors },
@@ -505,7 +476,7 @@ export default function VendorsPage() {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <Input
-            placeholder="Search by name, phone, GSTIN or state…"
+            placeholder="Search by name, phone or purchase invoice number…"
             className="pl-9 h-9 text-sm rounded-lg"
             value={searchTerm}
             onChange={handleSearchChange}
