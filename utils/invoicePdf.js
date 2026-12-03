@@ -124,6 +124,27 @@ export async function generateInvoicePdfBlob({ idoc, pageFormat = "a4" }) {
   await waitForImagesToLoad(idoc);
   await new Promise((r) => setTimeout(r, 100));
 
+  // The app template already lays out complete physical pages.
+  const templatePages = Array.from(idoc.querySelectorAll('article.page'));
+  if (templatePages.length) {
+    const pdf = new jsPDF({ unit: "mm", format: paper.format, orientation: paper.orientation });
+    for (const [index, page] of templatePages.entries()) {
+      const canvas = await html2canvas(page, {
+        scale: 2,
+        backgroundColor: "#ffffff",
+        useCORS: true,
+        allowTaint: false,
+        windowWidth: idoc.documentElement.scrollWidth,
+        windowHeight: idoc.documentElement.scrollHeight,
+      });
+      if (index > 0) pdf.addPage();
+      const width = pdf.internal.pageSize.getWidth();
+      pdf.addImage(canvas.toDataURL("image/jpeg", 0.98), "JPEG", 0, 0,
+        width, (canvas.height * width) / canvas.width);
+    }
+    return pdf.output("blob");
+  }
+
   const root = idoc.querySelector(layout.root);
   if (!root) throw new Error("Invoice root not found");
 
