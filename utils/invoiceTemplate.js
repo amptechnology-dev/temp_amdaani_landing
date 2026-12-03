@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import numberToWords from "number-to-words";
 import { formatQty } from "./qtyFormat";
+import { buildWatermark } from "./watermark";
 
 // ── Per-item discount resolver (amount vs percent) ─────────────────────────
 function resolveItemDiscountInRupees(item) {
@@ -13,6 +14,13 @@ function resolveItemDiscountInRupees(item) {
   return discountType === "percent"
     ? (sellingPriceRaw * rawDiscountInput) / 100
     : rawDiscountInput;
+}
+
+function resolveIsIgst(invoiceData, invoiceCalculations) {
+  if (typeof invoiceData?.isIgst === "boolean") return invoiceData.isIgst;
+  return Object.values(invoiceCalculations?.gstBreakdown || {}).some(
+    (b) => Number(b?.igstAmount || 0) > 0,
+  );
 }
 
 // ════════════════════════════════════════════════════════════════════════
@@ -70,7 +78,7 @@ function computeShared({
       : roundedGrandTotal
     : roundedGrandTotal;
 
-  const isIgst = invoiceData?.isIgst === true;
+  const isIgst = resolveIsIgst(invoiceData, invoiceCalculations);
   let gstTotals = { taxableValue: 0, cgst: 0, sgst: 0, igst: 0 };
   let gstBreakdownRows = "";
 
@@ -90,9 +98,11 @@ function computeShared({
       <tr>
         <td>${rate}%</td>
         <td>₹${taxable.toFixed(2)}</td>
-        <td>₹${cgst.toFixed(2)}</td>
-        <td>₹${sgst.toFixed(2)}</td>
-        <td>₹${igst.toFixed(2)}</td>
+        ${
+          isIgst
+            ? `<td>₹${igst.toFixed(2)}</td>`
+            : `<td>₹${cgst.toFixed(2)}</td><td>₹${sgst.toFixed(2)}</td>`
+        }
       </tr>`;
 
     gstTotals.taxableValue += taxable;
@@ -107,9 +117,11 @@ function computeShared({
       <tr class="total-row">
         <td>Total</td>
         <td>₹${gstTotals.taxableValue.toFixed(2)}</td>
-        <td>₹${gstTotals.cgst.toFixed(2)}</td>
-        <td>₹${gstTotals.sgst.toFixed(2)}</td>
-        <td>₹${gstTotals.igst.toFixed(2)}</td>
+        ${
+          isIgst
+            ? `<td>₹${gstTotals.igst.toFixed(2)}</td>`
+            : `<td>₹${gstTotals.cgst.toFixed(2)}</td><td>₹${gstTotals.sgst.toFixed(2)}</td>`
+        }
       </tr>`;
   }
 
@@ -169,6 +181,7 @@ function computeShared({
     qrURL,
     storeAddressLine,
     isCancelled,
+    isIgst,
   };
 }
 
@@ -246,7 +259,13 @@ function buildItemsHTMLA4(cartItems, isGstInvoice, isMrpEnabled, showNetRate) {
     .join("");
 }
 
-function buildItemsHTMLA5(cartItems, isGstInvoice, isMrpEnabled, showNetRate) {
+function buildItemsHTMLA5(
+  cartItems,
+  isGstInvoice,
+  isMrpEnabled,
+  showNetRate,
+  isIgst = false,
+) {
   return cartItems
     .map((item, index) => {
       const qty = item.qty || item.quantity || 0;
@@ -287,8 +306,11 @@ function buildItemsHTMLA5(cartItems, isGstInvoice, isMrpEnabled, showNetRate) {
             isGstInvoice
               ? `<td class="r">₹${taxableValue.toFixed(2)}</td>
                  <td class="c">${gstRate > 0 ? `${gstRate}%` : "—"}</td>
-                 <td class="r">₹${(gstAmount / 2).toFixed(2)}</td>
-                 <td class="r">₹${(gstAmount / 2).toFixed(2)}</td>`
+                                  ${
+                                    isIgst
+                                      ? `<td class="r">₹${gstAmount.toFixed(2)}</td>`
+                                      : `<td class="r">₹${(gstAmount / 2).toFixed(2)}</td><td class="r">₹${(gstAmount / 2).toFixed(2)}</td>`
+                                  }`
               : ""
           }
           ${showNetRate ? `<td class="r">₹${netRate.toFixed(2)}</td>` : ""}
@@ -299,7 +321,13 @@ function buildItemsHTMLA5(cartItems, isGstInvoice, isMrpEnabled, showNetRate) {
 }
 
 // ── Column header rows (same names in A4 and A5, sentence case) ─────────
-function columnHeaderRow(isA4, isGstInvoice, isMrpEnabled, showNetRate) {
+function columnHeaderRow(
+  isA4,
+  isGstInvoice,
+  isMrpEnabled,
+  showNetRate,
+  isIgst = false,
+) {
   if (isA4) {
     return `<tr class="col-row">
       <th>Sl. No.</th>
@@ -323,7 +351,15 @@ function columnHeaderRow(isA4, isGstInvoice, isMrpEnabled, showNetRate) {
       ${isMrpEnabled ? "<th>MRP(₹)</th>" : ""}
       <th>Price/Unit(₹)</th>
       <th>Discount(₹)</th>
-      ${isGstInvoice ? "<th>Taxable Value(₹)</th><th>GST(%)</th><th>CGST(₹)</th><th>SGST(₹)</th>" : ""}
+            ${
+              isGstInvoice
+                ? `<th>Taxable Value(₹)</th><th>GST(%)</th>${
+                    isIgst
+                      ? "<th>IGST(₹)</th>"
+                      : "<th>CGST(₹)</th><th>SGST(₹)</th>"
+                  }`
+                : ""
+            }
       ${showNetRate ? "<th>Net Rate(₹)</th>" : ""}
       <th>Amount(₹)</th>
     </tr>`;
@@ -656,6 +692,7 @@ function buildInvoiceHtml(args, shared, fmt) {
     qrURL,
     storeAddressLine,
     isCancelled,
+    isIgst,
   } = shared;
 
   const showNetRate =
@@ -668,10 +705,15 @@ function buildInvoiceHtml(args, shared, fmt) {
       (showNetRate ? 1 : 0)
     : 8 +
       (isMrpEnabled ? 1 : 0) +
-      (isGstInvoice ? 4 : 0) +
+      (isGstInvoice ? (isIgst ? 3 : 4) : 0) +
       (showNetRate ? 1 : 0);
 
   const cust = getCustomer(formValues);
+
+  const wm = buildWatermark(
+    storedata,
+    isA4 ? { boxW: 748, boxH: 1077 } : { boxW: 748, boxH: 514 },
+  );
 
   const MAX_PAY_SUMMARY_ROWS = 5;
   const visibleTransactions = nonZeroTransactions.slice(
@@ -842,6 +884,7 @@ function buildInvoiceHtml(args, shared, fmt) {
     .sig-img { max-height: 4rem; max-width: 100%; object-fit: contain; }
     .sig-line { border-top: 1px solid #2c5aa0; margin-top: 1.6rem; padding-top: 3px; font-weight: 700; font-size: 1.05rem; color: #2c5aa0; }
     .page-footer-text { text-align: center; font-size: 0.9rem; color: #999; font-style: italic; padding: 4px 8px; border-top: 1px solid #e3e8ef; }
+    ${wm.css}
   `;
 
   // ───────────────────────── HEADER ─────────────────────────
@@ -940,7 +983,7 @@ function buildInvoiceHtml(args, shared, fmt) {
           ? `<tr class="hdr-row"><th class="hdr-th" colspan="${colCount}">${headerCellHTML}</th></tr>`
           : ""
       }
-      ${columnHeaderRow(isA4, isGstInvoice, isMrpEnabled, showNetRate)}
+      ${columnHeaderRow(isA4, isGstInvoice, isMrpEnabled, showNetRate, isIgst)}
     </thead>`;
 
   // ───────────────────────── ITEMS + TOTAL ROW ─────────────────────────
@@ -949,6 +992,7 @@ function buildInvoiceHtml(args, shared, fmt) {
     isGstInvoice,
     isMrpEnabled,
     showNetRate,
+    isIgst,
   );
 
   const sumRow = isA4
@@ -978,8 +1022,11 @@ function buildInvoiceHtml(args, shared, fmt) {
         ${
           isGstInvoice
             ? `<td class="r bold">₹${totalTaxable.toFixed(2)}</td><td></td>
-               <td class="r bold">₹${(totalGST / 2).toFixed(2)}</td>
-               <td class="r bold">₹${(totalGST / 2).toFixed(2)}</td>`
+               ${
+                 isIgst
+                   ? `<td class="r bold">₹${totalGST.toFixed(2)}</td>`
+                   : `<td class="r bold">₹${(totalGST / 2).toFixed(2)}</td><td class="r bold">₹${(totalGST / 2).toFixed(2)}</td>`
+               }`
             : ""
         }
         ${showNetRate ? "<td></td>" : ""}
@@ -1015,7 +1062,9 @@ function buildInvoiceHtml(args, shared, fmt) {
       ? `<div class="tax-sum">
           <div class="tax-ttl">Tax Summary</div>
           <table class="tax-tbl">
-            <thead><tr><th>GST Rate</th><th>Taxable Value</th><th>CGST</th><th>SGST</th><th>IGST</th></tr></thead>
+            <thead><tr><th>GST Rate</th><th>Taxable Value</th>${
+              isIgst ? "<th>IGST</th>" : "<th>CGST</th><th>SGST</th>"
+            }</tr></thead>
             <tbody>${gstBreakdownRows}</tbody>
           </table>
         </div>`
@@ -1167,6 +1216,7 @@ function buildInvoiceHtml(args, shared, fmt) {
 </head>
 <body class="fmt-${fmt}">
 ${isCancelled ? `<div class="cancel-mark">CANCELLED</div>` : ""}
+${wm.html}
 <div class="page">
 <div class="wrap">
   <table class="tbl">

@@ -410,8 +410,8 @@ export default function PurchaseListPage({
         isMrpEnabled: Boolean(doc.isMrpEnabled),
         pageFormat,
         payment: {
-          paid: doc.paidAmount ?? 0,
-          due: doc.dueAmount ?? 0,
+          paid: Number(doc.amountPaid ?? doc.paidAmount ?? 0),
+          due: Number(doc.amountDue ?? doc.dueAmount ?? 0),
           status: doc.paymentStatus ?? "unpaid",
         },
       });

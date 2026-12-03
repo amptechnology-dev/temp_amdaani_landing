@@ -1,6 +1,7 @@
 import { format } from "date-fns";
 import numberToWords from "number-to-words";
 import { formatQty } from "./qtyFormat";
+import { buildWatermark } from "./watermark";
 /* ============================================================
    Shared helpers (used by both A4 and A5 branches)
    ============================================================ */
@@ -18,6 +19,14 @@ function parseSafeDate(value) {
   if (!value) return new Date();
   const d = new Date(value);
   return isNaN(d.getTime()) ? new Date() : d;
+}
+
+// IGST decide kora: saved purchase er flag > form calculations er breakdown
+function resolveIsIgst(invoiceData, invoiceCalculations) {
+  if (typeof invoiceData?.isIgst === "boolean") return invoiceData.isIgst;
+  return Object.values(invoiceCalculations?.gstBreakdown || {}).some(
+    (b) => Number(b?.igstAmount || 0) > 0,
+  );
 }
 
 /* ============================================================
@@ -305,8 +314,14 @@ function generateA5PurchaseHTML({
   payment = { paid: 0, due: 0, status: "unpaid" },
 }) {
   const safeDate = parseSafeDate(invoiceDate);
-  const isIgst = invoiceData?.isIgst === true;
+  const isIgst = resolveIsIgst(invoiceData, invoiceCalculations);
   const showNetRate = storedata?.settings?.showGstPerUnit === true;
+
+  const wm = buildWatermark(storedata, {
+    boxW: 794,
+    boxH: 559,
+    position: "absolute",
+  });
 
   let totalQty = 0,
     totalDiscount = 0,
@@ -408,7 +423,11 @@ function generateA5PurchaseHTML({
           b.igstAmount || Number(b.cgstAmount || 0) + Number(b.sgstAmount || 0),
         )
       : 0;
-    taxRowsHTML += `<tr><td>${rate}%</td><td>₹${taxable.toFixed(2)}</td><td>₹${cgst.toFixed(2)}</td><td>₹${sgst.toFixed(2)}</td><td>₹${igst.toFixed(2)}</td></tr>`;
+    taxRowsHTML += `<tr><td>${rate}%</td><td>₹${taxable.toFixed(2)}</td>${
+      isIgst
+        ? `<td>₹${igst.toFixed(2)}</td>`
+        : `<td>₹${cgst.toFixed(2)}</td><td>₹${sgst.toFixed(2)}</td>`
+    }</tr>`;
     taxTot.taxable += taxable;
     taxTot.cgst += cgst;
     taxTot.sgst += sgst;
@@ -420,10 +439,16 @@ function generateA5PurchaseHTML({
       ? `<div class="tax-col">
           <div class="tax-ttl">Tax Summary</div>
           <table class="tax-tbl">
-            <thead><tr><th>Rate</th><th>Taxable</th><th>CGST</th><th>SGST</th><th>IGST</th></tr></thead>
+            <thead><tr><th>Rate</th><th>Taxable</th>${
+              isIgst ? "<th>IGST</th>" : "<th>CGST</th><th>SGST</th>"
+            }</tr></thead>
             <tbody>
               ${taxRowsHTML}
-              <tr class="tt"><td>Total</td><td>₹${taxTot.taxable.toFixed(2)}</td><td>₹${taxTot.cgst.toFixed(2)}</td><td>₹${taxTot.sgst.toFixed(2)}</td><td>₹${taxTot.igst.toFixed(2)}</td></tr>
+              <tr class="tt"><td>Total</td><td>₹${taxTot.taxable.toFixed(2)}</td>${
+                isIgst
+                  ? `<td>₹${taxTot.igst.toFixed(2)}</td>`
+                  : `<td>₹${taxTot.cgst.toFixed(2)}</td><td>₹${taxTot.sgst.toFixed(2)}</td>`
+              }</tr>
             </tbody>
           </table>
         </div>`
@@ -689,6 +714,7 @@ function generateA5PurchaseHTML({
   }
    <div class="page-footer-text">Purchase invoice generated using AMDAANI billing app</div>
 </div>
+${wm.html}
 </div>`;
   });
 
@@ -698,7 +724,7 @@ function generateA5PurchaseHTML({
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Purchase Invoice #${invoiceNumber}</title>
-  <style>${a5SharedCSS()}</style>
+<style>${a5SharedCSS()}.page{position:relative;}${wm.css}</style>
 </head>
 <body>
 
@@ -856,7 +882,7 @@ function generateA4PurchaseHTML({
 
   let gstTotals = { taxableValue: 0, cgst: 0, sgst: 0, igst: 0 };
   let gstBreakdownHTML = "";
-  const isIgst = invoiceData?.isIgst === true;
+  const isIgst = resolveIsIgst(invoiceData, invoiceCalculations);
 
   const passedGstBreakdown = invoiceCalculations.gstBreakdown || {};
   const hasUsableBreakdown =
@@ -906,9 +932,11 @@ function generateA4PurchaseHTML({
       <tr>
         <td>${rate}%</td>
         <td>&#8377;${taxable.toFixed(2)}</td>
-        <td>&#8377;${cgst.toFixed(2)}</td>
-        <td>&#8377;${sgst.toFixed(2)}</td>
-        <td>&#8377;${igst.toFixed(2)}</td>
+        ${
+          isIgst
+            ? `<td>&#8377;${igst.toFixed(2)}</td>`
+            : `<td>&#8377;${cgst.toFixed(2)}</td><td>&#8377;${sgst.toFixed(2)}</td>`
+        }
       </tr>
     `;
 
@@ -922,9 +950,11 @@ function generateA4PurchaseHTML({
     <tr style="font-weight:bold; background:#f8f8f8;">
       <td>Total</td>
       <td>&#8377;${gstTotals.taxableValue.toFixed(2)}</td>
-      <td>&#8377;${gstTotals.cgst.toFixed(2)}</td>
-      <td>&#8377;${gstTotals.sgst.toFixed(2)}</td>
-      <td>&#8377;${gstTotals.igst.toFixed(2)}</td>
+      ${
+        isIgst
+          ? `<td>&#8377;${gstTotals.igst.toFixed(2)}</td>`
+          : `<td>&#8377;${gstTotals.cgst.toFixed(2)}</td><td>&#8377;${gstTotals.sgst.toFixed(2)}</td>`
+      }
     </tr>
   `;
 
@@ -972,6 +1002,8 @@ function generateA4PurchaseHTML({
     (effectiveDiscountTotal > 0 ? 1 : 0) +
     (Number(roundOffValue) !== 0 ? 1 : 0) +
     (payment.status !== "paid" || payment.due > 0 ? 2 : 0);
+
+    const wm = buildWatermark(storedata, { boxW: 748, boxH: 1077 });
 
   return /*html*/ `
   <!DOCTYPE html>
@@ -1041,9 +1073,11 @@ function generateA4PurchaseHTML({
         .brand-strip { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
         @page { size: A4; margin: 6mm; }
       }
+        ${wm.css}
     </style>
   </head>
-  <body>
+    <body>
+    ${wm.html}
     <div class="invoice-container">
       <table style="width:100%; border-collapse: collapse;">
         <thead>
@@ -1329,9 +1363,7 @@ function generateA4PurchaseHTML({
                     <tr>
                       <th>GST Rate</th>
                       <th>Taxable Value</th>
-                      <th>CGST</th>
-                      <th>SGST</th>
-                      <th>IGST</th>
+                      ${isIgst ? "<th>IGST</th>" : "<th>CGST</th><th>SGST</th>"}
                     </tr>
                   </thead>
                   <tbody>${gstBreakdownHTML}</tbody>

@@ -298,6 +298,10 @@ export default function InvoiceListPage({
           liveStoredata?.settings?.showGstPerUnit ??
           doc.settings?.showGstPerUnit ??
           false,
+        // ✅ NEW: watermark live store theke
+        watermarkText: liveStoredata?.settings?.watermarkText ?? "",
+        watermarkOrientation:
+          liveStoredata?.settings?.watermarkOrientation ?? "diagonal",
       },
       logoUrl: liveStoredata?.logoUrl ?? doc.logoUrl,
       signatureUrl: liveStoredata?.signatureUrl ?? doc.signatureUrl,
@@ -1224,8 +1228,7 @@ export default function InvoiceListPage({
                 </Badge>
               )}
 
-              {/* ✅ A4 / A5 live toggle — select korle instant preview
-                  update hoy ar store-wide default hisebe save-o hoy */}
+              {/* A4 / A5 live toggle */}
               <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-1 border border-slate-200 ml-1">
                 {["a4", "a5"].map((fmt) => (
                   <button
@@ -1248,22 +1251,130 @@ export default function InvoiceListPage({
               </div>
             </DialogTitle>
 
-            <div className="flex flex-col items-start">
+            {/* ✅ Action buttons — Invoice Created dialog er moto same set */}
+            <div className="flex gap-2 flex-wrap">
+              <div className="flex flex-col items-start">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleEditFromPreview}
+                  disabled={activePreviewLocked}
+                  className="text-slate-700 border-slate-200 hover:bg-slate-50 disabled:opacity-50"
+                >
+                  <Pencil className="w-3.5 h-3.5 mr-1.5" />
+                  Edit
+                </Button>
+                {activePreviewLocked && (
+                  <span className="text-[10px] leading-tight text-slate-400 mt-0.5">
+                    Partial payment started
+                  </span>
+                )}
+              </div>
+
               <Button
                 size="sm"
                 variant="outline"
-                onClick={handleEditFromPreview}
-                disabled={activePreviewLocked}
-                className="text-slate-700 border-slate-200 hover:bg-slate-50 disabled:opacity-50"
+                onClick={handleWhatsAppShare}
+                disabled={sendingWhatsApp}
+                className="text-green-600 border-green-200 hover:bg-green-50"
               >
-                <Pencil className="w-3.5 h-3.5 mr-1.5" />
-                Edit
+                {sendingWhatsApp ? (
+                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                ) : (
+                  <MessageCircle className="w-3.5 h-3.5 mr-1.5" />
+                )}
+                WhatsApp
               </Button>
-              {activePreviewLocked && (
-                <span className="text-[10px] leading-tight text-slate-400 mt-0.5">
-                  Partial payment started
-                </span>
-              )}
+
+              <Button size="sm" variant="outline" onClick={handlePrint}>
+                <Printer className="w-3.5 h-3.5 mr-1.5" />
+                Print
+              </Button>
+
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleThermalPreview}
+                className="text-purple-600 border-purple-200 hover:bg-purple-50"
+              >
+                <Eye className="w-3.5 h-3.5 mr-1.5" />
+                Thermal Preview
+              </Button>
+
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={handleKOTPreview}
+                className="text-orange-600 border-orange-200 hover:bg-orange-50"
+              >
+                <ChefHat className="w-3.5 h-3.5 mr-1.5" />
+                KOT View
+              </Button>
+
+              {hasWebSerial &&
+                (!isPrinterConnected ? (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleConnectPrinter}
+                    disabled={isPrinterConnecting}
+                    className="text-emerald-600 border-emerald-200 hover:bg-emerald-50"
+                  >
+                    {isPrinterConnecting ? (
+                      <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                    ) : (
+                      <Printer className="w-3.5 h-3.5 mr-1.5" />
+                    )}
+                    Connect Printer
+                  </Button>
+                ) : (
+                  <>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleUSBThermalPrint}
+                      disabled={isThermalPrinting}
+                      className="text-purple-600 border-purple-200 hover:bg-purple-50"
+                    >
+                      {isThermalPrinting ? (
+                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                      ) : (
+                        <Printer className="w-3.5 h-3.5 mr-1.5" />
+                      )}
+                      Generate Thermal Bill
+                    </Button>
+
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleGenerateKOT}
+                      disabled={isKOTPrinting}
+                      className="text-orange-600 border-orange-200 hover:bg-orange-50"
+                    >
+                      {isKOTPrinting ? (
+                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                      ) : (
+                        <ChefHat className="w-3.5 h-3.5 mr-1.5" />
+                      )}
+                      Generate KOT
+                    </Button>
+
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={handleChangePrinter}
+                      disabled={isPrinterConnecting}
+                      className="text-emerald-600 border-emerald-200 hover:bg-emerald-50"
+                    >
+                      {isPrinterConnecting ? (
+                        <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                      ) : (
+                        <Printer className="w-3.5 h-3.5 mr-1.5" />
+                      )}
+                      Change Printer
+                    </Button>
+                  </>
+                ))}
             </div>
           </DialogHeader>
 

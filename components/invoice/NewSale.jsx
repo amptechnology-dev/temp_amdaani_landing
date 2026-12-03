@@ -365,12 +365,16 @@ export default function SalesFlow() {
       email: doc.email ?? liveStoredata?.email,
       address: doc.address ?? liveStoredata?.address,
       bankDetails: doc.bankDetails ?? liveStoredata?.bankDetails,
-      settings: {
+            settings: {
         ...(doc.settings ?? liveStoredata?.settings ?? {}),
         showGstPerUnit:
           liveStoredata?.settings?.showGstPerUnit ??
           doc.settings?.showGstPerUnit ??
           false,
+        // ✅ NEW
+        watermarkText: liveStoredata?.settings?.watermarkText ?? "",
+        watermarkOrientation:
+          liveStoredata?.settings?.watermarkOrientation ?? "diagonal",
       },
       logoUrl: liveStoredata?.logoUrl ?? doc.logoUrl,
       signatureUrl: liveStoredata?.signatureUrl ?? doc.signatureUrl,
@@ -844,6 +848,10 @@ export default function SalesFlow() {
             storedata?.settings?.showGstPerUnit ??
             baseStoredataForPrint?.settings?.showGstPerUnit ??
             false,
+          // ✅ NEW
+          watermarkText: storedata?.settings?.watermarkText ?? "",
+          watermarkOrientation:
+            storedata?.settings?.watermarkOrientation ?? "diagonal",
         },
       };
 

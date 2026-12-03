@@ -127,6 +127,12 @@ const INDIAN_STATES = [
   "Puducherry",
 ];
 
+const WATERMARK_ORIENTATIONS = [
+  { value: "diagonal", label: "Cross", rotate: -30 },
+  { value: "horizontal", label: "Horizontal", rotate: 0 },
+  { value: "vertical", label: "Vertical", rotate: -90 },
+];
+
 // =========================
 // Validation schema
 // =========================
@@ -242,6 +248,12 @@ const validationSchema = Yup.object().shape(
 
     logo: Yup.mixed().nullable(),
     signature: Yup.mixed().nullable(),
+    watermarkText: Yup.string().max(40, "Max 40 characters").nullable(),
+    watermarkOrientation: Yup.string().oneOf([
+      "diagonal",
+      "horizontal",
+      "vertical",
+    ]),
   },
   [
     ["bankName", "accountNo"],
@@ -279,6 +291,8 @@ const FIELD_MAPPINGS = {
   "settings[invoiceTerms]": "invoiceTerms",
   "settings[invoicePrefix]": "invoicePrefix",
   ownershipType: "ownershipType",
+  "settings[watermarkText]": "watermarkText",
+  "settings[watermarkOrientation]": "watermarkOrientation",
 };
 
 export default function BusinessProfile() {
@@ -322,6 +336,8 @@ export default function BusinessProfile() {
       userPhone: "",
       logo: null,
       signature: null,
+      watermarkText: "",
+      watermarkOrientation: "diagonal"
     },
     validationSchema,
     onSubmit: handleSave,
@@ -379,6 +395,8 @@ export default function BusinessProfile() {
           userName: data.name || "",
           userEmail: data.email || "",
           userPhone: data.phone || "",
+          watermarkText: settings.watermarkText || "",
+          watermarkOrientation: settings.watermarkOrientation || "diagonal",
         };
 
         const logo = store.logoUrl
@@ -833,6 +851,77 @@ export default function BusinessProfile() {
                           <PenLine className="w-3.5 h-3.5" />
                           Draw signature
                         </button>
+                      )}
+                    </div>
+                  </div>
+                                    {/* ===================== Bill Watermark ===================== */}
+                  <div className="mt-5 pt-4 border-t border-slate-100">
+                    <Label className="mb-1.5 block text-slate-700 text-[13px]">
+                      Bill Watermark
+                    </Label>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <Input
+                          value={values.watermarkText}
+                          onChange={handleChange("watermarkText")}
+                          onBlur={handleBlur("watermarkText")}
+                          maxLength={40}
+                          placeholder="e.g. ORIGINAL / Your Shop Name"
+                          className="h-10 text-[14px]"
+                        />
+                        {touched.watermarkText && errors.watermarkText && (
+                          <p className="text-[11.5px] text-red-500 mt-1">
+                            {errors.watermarkText}
+                          </p>
+                        )}
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          Sale &amp; Purchase bill e dekhabe. Khali rakhle
+                          watermark thakbe na.
+                        </p>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2 self-start">
+                        {WATERMARK_ORIENTATIONS.map((o) => (
+                          <button
+                            type="button"
+                            key={o.value}
+                            onClick={() =>
+                              setFieldValue("watermarkOrientation", o.value)
+                            }
+                            className={`h-10 rounded-lg text-[12px] font-semibold border transition-colors ${
+                              isStaff ? "cursor-default" : "cursor-pointer"
+                            } ${
+                              values.watermarkOrientation === o.value
+                                ? "bg-blue-600 border-blue-600 text-white"
+                                : "border-slate-200 text-slate-600 hover:bg-slate-50"
+                            }`}
+                          >
+                            {o.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Live preview */}
+                    <div className="mt-3 h-24 rounded-lg border border-dashed border-slate-200 bg-white relative overflow-hidden flex items-center justify-center">
+                      {values.watermarkText?.trim() ? (
+                        <span
+                          className="text-[16px] font-extrabold text-slate-300 whitespace-nowrap select-none"
+                          style={{
+                            transform: `rotate(${
+                              WATERMARK_ORIENTATIONS.find(
+                                (o) => o.value === values.watermarkOrientation,
+                              )?.rotate ?? -30
+                            }deg)`,
+                          }}
+                        >
+                          {values.watermarkText}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-slate-300">
+                          Watermark preview
+                        </span>
                       )}
                     </div>
                   </div>
