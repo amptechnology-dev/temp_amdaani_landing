@@ -337,7 +337,7 @@ export default function BusinessProfile() {
       logo: null,
       signature: null,
       watermarkText: "",
-      watermarkOrientation: "diagonal"
+      watermarkOrientation: "diagonal",
     },
     validationSchema,
     onSubmit: handleSave,
@@ -854,7 +854,7 @@ export default function BusinessProfile() {
                       )}
                     </div>
                   </div>
-                                    {/* ===================== Bill Watermark ===================== */}
+                  {/* ===================== Bill Watermark ===================== */}
                   <div className="mt-5 pt-4 border-t border-slate-100">
                     <Label className="mb-1.5 block text-slate-700 text-[13px]">
                       Bill Watermark
@@ -875,10 +875,6 @@ export default function BusinessProfile() {
                             {errors.watermarkText}
                           </p>
                         )}
-                        <p className="text-[11px] text-slate-400 mt-1">
-                          Sale &amp; Purchase bill e dekhabe. Khali rakhle
-                          watermark thakbe na.
-                        </p>
                       </div>
 
                       <div className="grid grid-cols-3 gap-2 self-start">

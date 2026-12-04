@@ -6,6 +6,7 @@ import { format } from "date-fns";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../utils/api";
 import { generatePurchaseHTML } from "../../utils/purchaseTemplate";
+import { toDateInput, normalizeDate } from "../../utils/batch";
 
 import PurchaseListPage from "./PurchaseListPage";
 import NewPurchaseFormPage from "./NewPurchaseFormPage";
@@ -26,7 +27,9 @@ function determineGstType(storeGst, vendorGst, storeState, vendorState) {
 }
 
 export default function PurchaseFlow() {
-  const { isMrpEnabled, canCreatePurchases, canEditPurchases } = useAuth();
+  const { isMrpEnabled, canCreatePurchases, canEditPurchases, storeSettings } =
+    useAuth();
+  const isBatchEnabled = Boolean(storeSettings?.batchTracking);
   const [step, setStep] = useState("list");
   const [purchaseRefreshKey, setPurchaseRefreshKey] = useState(0);
 
@@ -263,22 +266,18 @@ export default function PurchaseFlow() {
     fetchAllProducts();
   }, []);
 
-  // ✅ Edit mode e product id mismatch fix (name+hsn diye match)
   useEffect(() => {
     if (!isEditMode || allProducts.length === 0 || cartItems.length === 0)
       return;
     setCartItems((prev) =>
       prev.map((item) => {
-        const alreadyMatched = allProducts.some((p) => p._id === item.product);
-        if (alreadyMatched) return item;
+        if (allProducts.some((p) => p._id === item.product)) return item;
         const matchedProduct = allProducts.find(
           (p) =>
             p.name?.toLowerCase().trim() === item.name?.toLowerCase().trim() &&
             (p.hsn || "") === (item.hsn || ""),
         );
-        return matchedProduct
-          ? { ...item, _id: matchedProduct._id, product: matchedProduct._id }
-          : item;
+        return matchedProduct ? { ...item, product: matchedProduct._id } : item;
       }),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -332,10 +331,10 @@ export default function PurchaseFlow() {
         return;
       }
 
-      const normalizedItems = (full.items || []).map((item) => {
+      const normalizedItems = (full.items || []).map((item, idx) => {
         const originalQty = Number(item.quantity ?? item.qty ?? 0);
         return {
-          _id: item.product || item._id || `${item.name}-${Math.random()}`,
+          _id: item._id ? String(item._id) : `${item.product}-${idx}`, // unique per LINE
           product: item.product || null,
           name: item.name,
           costPrice: Number(item.costPrice ?? item.rate ?? 0),
@@ -348,6 +347,10 @@ export default function PurchaseFlow() {
           mrp: Number(item.mrp ?? 0),
           qty: originalQty,
           previousQty: originalQty,
+          // ✅ batch fields
+          mfgDate: toDateInput(item.mfgDate),
+          expiryDate: toDateInput(item.expiryDate),
+          barcode: item.barcode || "",
         };
       });
 
@@ -384,16 +387,17 @@ export default function PurchaseFlow() {
 
   const handleBackToList = () => setStep("list");
 
-  // -------------------------------
-  // Cart handlers
-  // -------------------------------
-  const addToCart = (product) => {
+  const addToCart = (product, batch = null) => {
     setCartItems((prev) => {
-      const existing = prev.find((p) => p._id === product._id);
-      if (existing)
+      const pid = String(product._id);
+      const same = prev.filter((p) => String(p.product ?? p._id) === pid);
+      if (same.length) {
+        // same product again → +1 on its latest line
+        const target = same[same.length - 1];
         return prev.map((p) =>
-          p._id === product._id ? { ...p, qty: p.qty + 1 } : p,
+          p._id === target._id ? { ...p, qty: p.qty + 1 } : p,
         );
+      }
 
       const purchaseDiscountType = product.purchaseDiscountType || "amount";
       const purchaseDiscountDisplayValue =
@@ -404,8 +408,8 @@ export default function PurchaseFlow() {
       return [
         ...prev,
         {
-          _id: product._id,
-          product: product._id,
+          _id: pid,
+          product: pid,
           name: product.name,
           costPrice: Number(product.costPrice || 0),
           purchaseDiscount: purchaseDiscountDisplayValue,
@@ -416,8 +420,50 @@ export default function PurchaseFlow() {
           hsn: product.hsn || "",
           mrp: Number(product.mrp || 0),
           qty: 1,
+          // ✅ batch details prefill
+          batchNo: batch?.batchNo || "",
+          mfgDate: toDateInput(batch?.mfgDate),
+          expiryDate: toDateInput(batch?.expiryDate),
+          barcode: product.barcodes?.[0] || "",
         },
       ];
+    });
+    hasUserEditedPaid.current = false;
+  };
+
+  // ✅ NEW: batch tracking ON হলে product-এর existing batch এনে prefill করে
+  const addToCartSmart = async (product, forcedBatch) => {
+    if (!isBatchEnabled) return addToCart(product);
+    if (forcedBatch) return addToCart(product, forcedBatch);
+
+    let batch = null;
+    try {
+      const res = await api.get(`/batch/product/${product._id}/suggested`);
+      batch = res?.data || null;
+    } catch {
+      /* batch না পেলে blank line-ই হবে */
+    }
+    addToCart(product, batch);
+  };
+
+  // ✅ NEW: same product, another batch → clone the line with blank batch fields
+  const addBatchLine = (lineId) => {
+    setCartItems((prev) => {
+      const i = prev.findIndex((p) => p._id === lineId);
+      if (i < 0) return prev;
+      const src = prev[i];
+      const clone = {
+        ...src,
+        _id: `${src.product}-${Date.now().toString(36)}`,
+        qty: 1,
+        previousQty: 0, // new line → nothing to reverse at product level
+        batchNo: "",
+        mfgDate: "",
+        expiryDate: "",
+      };
+      const next = [...prev];
+      next.splice(i + 1, 0, clone);
+      return next;
     });
     hasUserEditedPaid.current = false;
   };
@@ -485,6 +531,24 @@ export default function PurchaseFlow() {
       return null;
     }
 
+    if (isBatchEnabled) {
+      const today = format(new Date(), "yyyy-MM-dd");
+      for (const it of invoiceCalculations.computedItems) {
+        const mfg = normalizeDate(it.mfgDate);
+        const exp = normalizeDate(it.expiryDate);
+        if (mfg && exp && exp < mfg) {
+          toast.error(
+            `${it.name}: expiry date cannot be before manufacture date`,
+          );
+          return null;
+        }
+        if (exp && exp < today) {
+          toast.error(`${it.name}: expiry date is already in the past`);
+          return null;
+        }
+      }
+    }
+
     setIsSubmitting(true);
     try {
       const paymentStatus =
@@ -535,6 +599,10 @@ export default function PurchaseFlow() {
             taxableValue: Number(item.taxableValue.toFixed(2)),
             gstAmount: Number(item.gstAmount.toFixed(2)),
             total: Number(item.total.toFixed(2)),
+            batchNo: (item.batchNo || "").trim(),
+            mfgDate: normalizeDate(item.mfgDate),
+            expiryDate: normalizeDate(item.expiryDate),
+            barcode: (item.barcode || "").trim(),
           };
         }),
         subTotal: Number(invoiceCalculations.subtotal.toFixed(2)),
@@ -637,7 +705,7 @@ export default function PurchaseFlow() {
       setSelectedVendor={setSelectedVendor}
       cartItems={invoiceCalculations.computedItems}
       products={allProducts}
-      addToCart={addToCart}
+      addToCart={addToCartSmart}
       setAllProducts={setAllProducts}
       onBack={handleBackToList}
       onPurchaseModalClose={handlePurchaseModalClose}
@@ -667,6 +735,8 @@ export default function PurchaseFlow() {
       setDiscount={setDiscount}
       remarks={remarks}
       setRemarks={setRemarks}
+      isBatchEnabled={isBatchEnabled}
+      onAddBatchLine={addBatchLine}
     />
   );
 }

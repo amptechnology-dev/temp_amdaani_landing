@@ -20,6 +20,7 @@ import {
   PlusCircle,
   MinusCircle,
   Percent,
+  ScanBarcode,
 } from "lucide-react";
 
 import {
@@ -58,6 +59,8 @@ import {
 } from "@/components/ui/alert-dialog";
 import api from "../../utils/api";
 import { useAuth } from "../../context/AuthContext";
+import { BarcodeField } from "../batch/BatchWidgets";
+import { toDateInput } from "../../utils/batch";
 
 const UNITS = [
   { name: "Piece", symbol: "pcs" },
@@ -1303,10 +1306,12 @@ export default function AddItemFormModal({
   onOpenChange,
   onItemCreated,
   initialItemName = "",
+  initialBarcode = "",
   editItem = null,
 }) {
   const isEditMode = Boolean(editItem);
-  const { isMrpEnabled } = useAuth();
+  const { isMrpEnabled, storeSettings } = useAuth();
+  const isBatchEnabled = Boolean(storeSettings?.batchTracking);
 
   const validationSchema = useMemo(
     () => getValidationSchema(isMrpEnabled),
@@ -1476,6 +1481,10 @@ export default function AddItemFormModal({
         purchaseDiscountPrice: "",
         openingStock: "",
         openingStockValue: "",
+        barcode: initialBarcode,
+        batchNo: "",
+        mfgDate: "",
+        expiryDate: "",
       };
     }
 
@@ -1542,8 +1551,12 @@ export default function AddItemFormModal({
       purchaseDiscountPrice: purchaseDiscountPriceDisplay,
       openingStock: fyStock?.stock > 0 ? String(fyStock.stock) : "",
       openingStockValue: fyStock?.value > 0 ? String(fyStock.value) : "",
+      barcode: activeItem.barcodes?.[0] || "",
+      batchNo: activeItem.openingBatch?.batchNo || "",
+      mfgDate: toDateInput(activeItem.openingBatch?.mfgDate),
+      expiryDate: toDateInput(activeItem.openingBatch?.expiryDate),
     };
-  }, [activeItem, initialItemName]);
+  }, [activeItem, initialItemName, initialBarcode]);
 
   const handleSubmit = async (values, { resetForm, setSubmitting }) => {
     try {
@@ -1606,6 +1619,17 @@ export default function AddItemFormModal({
         return;
       }
 
+      if (
+        isBatchEnabled &&
+        values.mfgDate &&
+        values.expiryDate &&
+        values.expiryDate < values.mfgDate
+      ) {
+        toast.error("Expiry date cannot be before manufacture date");
+        setSubmitting(false);
+        return;
+      }
+
       const payload = {
         name: values.itemName,
         unit: values.unit,
@@ -1631,6 +1655,14 @@ export default function AddItemFormModal({
         purchaseDiscount: purchaseDiscountValue,
         purchaseDiscountType: values.purchaseDiscountType,
         purchaseDiscountPercentage,
+        ...(isBatchEnabled
+          ? {
+              barcode: values.barcode?.trim() || "",
+              batchNo: values.batchNo?.trim() || "",
+              mfgDate: values.mfgDate || null,
+              expiryDate: values.expiryDate || null,
+            }
+          : {}),
       };
 
       const hasOpeningStock =
@@ -1801,6 +1833,60 @@ export default function AddItemFormModal({
                       }}
                     />
                   </div>
+
+                  {isBatchEnabled && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 space-y-2">
+                      <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm">
+                        <ScanBarcode className="w-3.5 h-3.5 text-blue-600" />
+                        Barcode, Batch & Expiry
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                        <div>
+                          <Label>Barcode</Label>
+                          <BarcodeField
+                            value={values.barcode}
+                            productName={values.itemName}
+                            onChange={(v) => setFieldValue("barcode", v)}
+                          />
+                        </div>
+                        <div>
+                          <Label>Batch No</Label>
+                          <Input
+                            name="batchNo"
+                            value={values.batchNo}
+                            onChange={handleChange}
+                            placeholder="e.g. B-2401"
+                            className="mt-0.5 h-9"
+                          />
+                        </div>
+                        <div>
+                          <Label>Manufacture Date</Label>
+                          <Input
+                            type="date"
+                            name="mfgDate"
+                            value={values.mfgDate}
+                            onChange={handleChange}
+                            className="mt-0.5 h-9"
+                          />
+                        </div>
+                        <div>
+                          <Label>Expiry Date</Label>
+                          <Input
+                            type="date"
+                            name="expiryDate"
+                            value={values.expiryDate}
+                            min={values.mfgDate || undefined}
+                            onChange={handleChange}
+                            className="mt-0.5 h-9"
+                          />
+                        </div>
+                      </div>
+                      <p className="text-[11px] text-slate-400">
+                        Batch details apply to the Opening Stock. Stock bought
+                        later is batched on the Purchase screen.
+                      </p>
+                    </div>
+                  )}
 
                   {/* ---- Price — Purchase row, then Sales row (stacked) ---- */}
                   <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm pt-0.5">

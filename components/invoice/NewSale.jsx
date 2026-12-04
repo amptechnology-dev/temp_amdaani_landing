@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import api from "../../utils/api";
 import { generateInvoiceHTML } from "../../utils/invoiceTemplate";
 import { useAuth } from "../../context/AuthContext";
+import { daysUntil, normalizeDate } from "../../utils/batch";
 
 import InvoiceListPage from "./InvoiceList";
 import NewInvoiceFormPage from "./NewInvoiceFormPage";
@@ -94,7 +95,8 @@ function determineGstType(storeGst, customerGst, storeState, customerState) {
 // MAIN — orchestrates step navigation: list -> form -> items -> back to form
 // -------------------------------
 export default function SalesFlow() {
-  const { isMrpEnabled } = useAuth();
+  const { isMrpEnabled, storeSettings } = useAuth();
+  const isBatchEnabled = Boolean(storeSettings?.batchTracking);
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -365,7 +367,7 @@ export default function SalesFlow() {
       email: doc.email ?? liveStoredata?.email,
       address: doc.address ?? liveStoredata?.address,
       bankDetails: doc.bankDetails ?? liveStoredata?.bankDetails,
-            settings: {
+      settings: {
         ...(doc.settings ?? liveStoredata?.settings ?? {}),
         showGstPerUnit:
           liveStoredata?.settings?.showGstPerUnit ??
@@ -405,22 +407,22 @@ export default function SalesFlow() {
     fetchAllProducts();
   }, []);
 
+  // (a) match by name+hsn — now also sets `product` so batch lines keep a real product id
   useEffect(() => {
     if (!isEditMode || allProducts.length === 0 || cartItems.length === 0)
       return;
-
     setCartItems((prev) =>
       prev.map((item) => {
-        const alreadyMatched = allProducts.some((p) => p._id === item._id);
-        if (alreadyMatched) return item;
-
+        if (item.product || allProducts.some((p) => p._id === item._id))
+          return item;
         const matchedProduct = allProducts.find(
           (p) =>
             p.name?.toLowerCase().trim() === item.name?.toLowerCase().trim() &&
             (p.hsn || "") === (item.hsn || ""),
         );
-
-        return matchedProduct ? { ...item, _id: matchedProduct._id } : item;
+        return matchedProduct
+          ? { ...item, _id: matchedProduct._id, product: matchedProduct._id }
+          : item;
       }),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -594,8 +596,10 @@ export default function SalesFlow() {
       // file-e amra oitai kori). Tai edit-e load korar shomoy discountType
       // shomoy "amount" dhora — eta CORRECT, karon stored discount shomoy
       // amount-i, kokhono percent na.
+      // (b) batch fields added
       const normalizedItems = (fullInvoice.items || []).map((item) => ({
         _id: item.productId || item._id || `${item.name}-${Math.random()}`,
+        product: item.product ? String(item.product) : undefined,
         name: item.name,
         sellingPrice: Number(item.sellingPrice ?? item.price ?? 0),
         gstRate: Number(item.gstRate ?? 0),
@@ -606,6 +610,12 @@ export default function SalesFlow() {
         unit: item.unit ?? "pcs",
         mrp: Number(item.mrp ?? 0),
         qty: Number(item.quantity ?? item.qty ?? 0),
+        // ✅ batch fields
+        batch: item.batch ? String(item.batch) : null,
+        batchNo: item.batchNo || "",
+        mfgDate: item.mfgDate || null,
+        expiryDate: item.expiryDate || null,
+        batchQty: null,
       }));
 
       setCartItems(normalizedItems);
@@ -645,13 +655,20 @@ export default function SalesFlow() {
     setStep("list");
   };
 
-  const addToCart = (product) => {
+  // (c) addToCart — batch aware
+  const addToCart = (product, batch = null) => {
     setCartItems((prev) => {
-      const existing = prev.find((p) => p._id === product._id);
+      const pid = String(product._id);
+      const bid = batch?._id ? String(batch._id) : null;
+
+      // same product + same batch → qty + 1
+      const existing = prev.find(
+        (p) =>
+          String(p.product ?? p._id) === pid &&
+          (p.batch ? String(p.batch) : null) === bid,
+      );
       if (existing)
-        return prev.map((p) =>
-          p._id === product._id ? { ...p, qty: p.qty + 1 } : p,
-        );
+        return prev.map((p) => (p === existing ? { ...p, qty: p.qty + 1 } : p));
 
       const productDiscountType =
         product.discountType === "percentage" ? "percent" : "amount";
@@ -660,10 +677,17 @@ export default function SalesFlow() {
           ? Number(product.discountPercentage || 0)
           : Number(product.discountPrice || 0);
 
+      // line key: plain product id when possible (old behaviour), unique suffix otherwise
+      const key =
+        !bid && !prev.some((p) => p._id === pid)
+          ? pid
+          : `${pid}:${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+
       return [
         ...prev,
         {
-          _id: product._id,
+          _id: key,
+          product: pid,
           name: product.name,
           sellingPrice: Number(product.sellingPrice || 0),
           gstRate: Number(product.gstRate || 0),
@@ -674,10 +698,36 @@ export default function SalesFlow() {
           discount: productDiscountValue,
           discountType: productDiscountType,
           qty: 1,
+          batch: bid,
+          batchNo: batch?.batchNo || "",
+          mfgDate: batch?.mfgDate || null,
+          expiryDate: batch?.expiryDate || null,
+          batchQty: batch ? Number(batch.quantity) : null,
         },
       ];
     });
     hasUserEditedPaid.current = false;
+  };
+
+  // ✅ NEW: with batch tracking ON → auto-pick FEFO batch (earliest non-expired)
+  const addToCartSmart = async (product, forcedBatch) => {
+    if (!isBatchEnabled || forcedBatch)
+      return addToCart(product, forcedBatch || null);
+    let batch = null;
+    try {
+      const res = await api.get(`/batch/product/${product._id}`);
+      const batches = res?.data || [];
+      if (batches.length) {
+        batch = batches.find((b) => !b.isExpired) || null;
+        if (!batch) {
+          toast.error(`${product.name}: all batches are expired`);
+          return;
+        }
+      }
+    } catch {
+      /* fall back to a batch-less line */
+    }
+    addToCart(product, batch);
   };
 
   const removeFromCart = (productId) => {
@@ -728,6 +778,27 @@ export default function SalesFlow() {
 
   const handleCreateInvoice = async () => {
     if (!selectedCustomer || cartItems.length === 0) return null;
+
+    // (d) batch validations
+    if (isBatchEnabled) {
+      const expired = invoiceCalculations.computedItems.find(
+        (i) => i.expiryDate && daysUntil(i.expiryDate) < 0,
+      );
+      if (expired) {
+        toast.error(`${expired.name}: batch ${expired.batchNo} is expired`);
+        return null;
+      }
+      const over = invoiceCalculations.computedItems.find(
+        (i) => i.batch && i.batchQty != null && i.qty > i.batchQty,
+      );
+      if (over) {
+        toast.error(
+          `${over.name}: only ${over.batchQty} available in batch ${over.batchNo}`,
+        );
+        return null;
+      }
+    }
+
     setIsSubmitting(true);
     try {
       const finalGrandTotal = Number(invoiceCalculations.netTotal || 0);
@@ -754,8 +825,8 @@ export default function SalesFlow() {
         type: isGstInvoice ? "gst" : "non-gst",
         isIgst,
         items: invoiceCalculations.computedItems.map((item) => ({
-          productId: item._id,
-          product: item._id, // order-create-invoice API `product` field-o expect kore
+          productId: item.product || item._id,
+          product: item.product || item._id, // order-create-invoice API `product` field-o expect kore
           name: item.name,
           hsn: item.hsn || "",
           unit: item.unit || "PCS",
@@ -767,6 +838,10 @@ export default function SalesFlow() {
           discountType: "amount",
           mrp: item.mrp > 0 ? item.mrp : null,
           total: Number(item.total.toFixed(2)),
+          batch: item.batch || null,
+          batchNo: item.batchNo || "",
+          mfgDate: normalizeDate(item.mfgDate),
+          expiryDate: normalizeDate(item.expiryDate),
         })),
         subTotal: Number(invoiceCalculations.subtotal.toFixed(2)),
         gstTotal: Number(
@@ -954,7 +1029,7 @@ export default function SalesFlow() {
       setSelectedCustomer={setSelectedCustomer}
       cartItems={invoiceCalculations.computedItems}
       products={allProducts}
-      addToCart={addToCart}
+      addToCart={addToCartSmart}
       onOpenAddItems={() => setStep("items")}
       onBack={handleBackToList}
       onInvoiceModalClose={handleInvoiceModalClose}

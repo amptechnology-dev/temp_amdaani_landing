@@ -68,9 +68,17 @@ export function AppSidebar({ ...props }) {
     hasFeature,
     guardFeature,
     subscription,
+    storeSettings,
   } = useAuth();
 
-  const flags = { isStockEnabled, isPurchaseOrderEnabled, isStaff };
+  const isBatchEnabled = Boolean(storeSettings?.batchTracking);
+
+  const flags = {
+    isStockEnabled,
+    isPurchaseOrderEnabled,
+    isStaff,
+    isBatchEnabled,
+  };
 
   const canSee = React.useCallback(
     (item) => {
@@ -83,7 +91,13 @@ export function AppSidebar({ ...props }) {
       return isItemVisible(item, flags);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [isStockEnabled, isPurchaseOrderEnabled, isStaff, subscription],
+    [
+      isStockEnabled,
+      isPurchaseOrderEnabled,
+      isStaff,
+      subscription,
+      isBatchEnabled,
+    ],
   );
 
   const visibleReportItems = React.useMemo(

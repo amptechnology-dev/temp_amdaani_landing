@@ -32,11 +32,19 @@ import {
   MessageSquareText,
   ChevronRight,
   Check,
+  Layers,
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
+import { toast } from "sonner";
+import {
+  BarcodeField,
+  BarcodeScanInput,
+  ExpiryBadge,
+} from "../batch/BatchWidgets";
+import useBarcodeScanner from "../../src/hooks/useBarcodeScanner";
 
 import PurchaseSummary from "./PurchaseSummary";
 import AddItemFormModal from "../../components/invoice/AddItemFormModal";
@@ -634,7 +642,7 @@ function CustomerRequiredModal({ open, onClose }) {
 }
 
 // -------------------------------
-// Inline product combobox — unchanged
+// Inline product combobox — barcode search added
 // -------------------------------
 function InlineProductCombobox({ products, onSelect, onCreateNew, onRefresh }) {
   const [query, setQuery] = useState("");
@@ -686,7 +694,8 @@ function InlineProductCombobox({ products, onSelect, onCreateNew, onRefresh }) {
         (p) =>
           p.name?.toLowerCase().includes(q) ||
           p.hsn?.toLowerCase().includes(q) ||
-          p.sku?.toLowerCase().includes(q),
+          p.sku?.toLowerCase().includes(q) ||
+          p.barcodes?.some((b) => b.toLowerCase().includes(q)),
       )
       .slice(0, 15);
   })();
@@ -737,7 +746,10 @@ function InlineProductCombobox({ products, onSelect, onCreateNew, onRefresh }) {
       setHighlightIndex((prev) => (prev - 1 < 0 ? totalRows - 1 : prev - 1));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (highlightIndex === -1) return;
+      if (highlightIndex === -1) {
+        if (filtered.length === 1) pick(filtered[0]); // exact scan match
+        return;
+      }
       if (highlightIndex < filtered.length) {
         pick(filtered[highlightIndex]);
       } else if (showCreateRow) {
@@ -894,6 +906,8 @@ export default function NewPurchaseFormPage({
   handleClearCart,
   isMrpEnabled = false,
   onRefreshProducts,
+  isBatchEnabled = false,
+  onAddBatchLine,
 }) {
   const [vendorForm, setVendorForm] = useState(() => ({
     ...emptyVendorForm,
@@ -928,6 +942,38 @@ export default function NewPurchaseFormPage({
   // is attempted without a vendor selected/entered.
   const [showCustomerRequiredModal, setShowCustomerRequiredModal] =
     useState(false);
+
+  const [newItemBarcode, setNewItemBarcode] = useState("");
+
+  const handleScan = async (code) => {
+    try {
+      const res = await api.get("/batch/scan", { params: { code } });
+      const data = res?.data;
+      if (data?.found) {
+        setAllProducts?.((prev) =>
+          prev.some((p) => p._id === data.product._id)
+            ? prev
+            : [data.product, ...prev],
+        );
+        addToCart(data.product);
+        return;
+      }
+      // unknown barcode → create a new product with this barcode prefilled
+      toast.info(`Barcode ${code} not found — add it as a new product`);
+      setEditingCartItem(null);
+      setNewItemPrefillName("");
+      setNewItemBarcode(code);
+      setShowAddItemModal(true);
+    } catch {
+      toast.error("Barcode lookup failed");
+    }
+  };
+
+  useBarcodeScanner(handleScan, {
+    enabled: isBatchEnabled && !showAddItemModal && !remarksModalOpen,
+  });
+
+  const today = format(new Date(), "yyyy-MM-dd");
 
   useEffect(() => {
     const onClickOutside = (e) => {
@@ -1240,7 +1286,7 @@ export default function NewPurchaseFormPage({
     handleUpdateItemField(id, "isPurchaseTaxInclusive", !current);
   };
 
-  const addRowColSpan = isMrpEnabled ? 9 : 8;
+  const addRowColSpan = (isMrpEnabled ? 9 : 8) + (isBatchEnabled ? 4 : 0);
 
   const productDiscountTotal = cartItems.reduce((sum, item) => {
     const cost = Number(item.costPrice || 0);
@@ -1514,22 +1560,40 @@ export default function NewPurchaseFormPage({
                   </Badge>
                 )}
               </span>
-              <Button
-                size="sm"
-                onClick={() => {
-                  setNewItemPrefillName("");
-                  setShowAddItemModal(true);
-                }}
-                className="h-8 rounded-full text-sm gap-1 bg-blue-600 hover:bg-blue-700 shadow-sm shadow-blue-200"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                New Product
-              </Button>
+              <div className="flex items-center gap-2">
+                {isBatchEnabled && (
+                  <div className="w-56">
+                    <BarcodeScanInput onScan={handleScan} />
+                  </div>
+                )}
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setNewItemPrefillName("");
+                    setNewItemBarcode("");
+                    setShowAddItemModal(true);
+                  }}
+                  className="h-8 rounded-full text-sm gap-1 bg-blue-600 hover:bg-blue-700 shadow-sm shadow-blue-200"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  New Product
+                </Button>
+              </div>
             </CardTitle>
           </CardHeader>
 
           <CardContent className="p-0 overflow-x-auto w-full min-w-0 no-scrollbar">
-            <div className={isMrpEnabled ? "min-w-[1020px]" : "min-w-[940px]"}>
+            <div
+              className={
+                isMrpEnabled
+                  ? isBatchEnabled
+                    ? "min-w-[1600px]"
+                    : "min-w-[1020px]"
+                  : isBatchEnabled
+                    ? "min-w-[1520px]"
+                    : "min-w-[940px]"
+              }
+            >
               <table className="w-full text-sm border-collapse">
                 <thead>
                   <tr className="bg-blue-50/70 text-blue-900/70 text-xs uppercase tracking-wide">
@@ -1546,6 +1610,22 @@ export default function NewPurchaseFormPage({
                     <th className="text-left font-semibold px-2 py-2.5 border-b border-blue-100 w-16">
                       Unit
                     </th>
+                    {isBatchEnabled && (
+                      <>
+                        <th className="text-left font-semibold px-2 py-2.5 border-b border-blue-100 w-44">
+                          Barcode
+                        </th>
+                        <th className="text-left font-semibold px-2 py-2.5 border-b border-blue-100 w-28">
+                          Batch No
+                        </th>
+                        <th className="text-left font-semibold px-2 py-2.5 border-b border-blue-100 w-36">
+                          Mfg Date
+                        </th>
+                        <th className="text-left font-semibold px-2 py-2.5 border-b border-blue-100 w-44">
+                          Expiry Date
+                        </th>
+                      </>
+                    )}
                     <th className="text-center font-semibold px-2 py-2.5 border-b border-blue-100 w-24">
                       Qty
                     </th>
@@ -1610,6 +1690,69 @@ export default function NewPurchaseFormPage({
                       <td className="px-3 py-1.5 border-b border-slate-100 text-slate-500">
                         {item.unit || "Pcs"}
                       </td>
+
+                      {isBatchEnabled && (
+                        <>
+                          <td className="px-2 py-1.5 border-b border-slate-100">
+                            <BarcodeField
+                              compact
+                              value={item.barcode}
+                              productName={item.name}
+                              onChange={(v) =>
+                                handleUpdateItemField(item._id, "barcode", v)
+                              }
+                            />
+                          </td>
+                          <td className="px-2 py-1.5 border-b border-slate-100">
+                            <input
+                              value={item.batchNo || ""}
+                              onChange={(e) =>
+                                handleUpdateItemField(
+                                  item._id,
+                                  "batchNo",
+                                  e.target.value,
+                                )
+                              }
+                              placeholder="Batch no"
+                              className="w-24 h-8 px-2 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            />
+                          </td>
+                          <td className="px-2 py-1.5 border-b border-slate-100">
+                            <input
+                              type="date"
+                              value={item.mfgDate || ""}
+                              max={today}
+                              onChange={(e) =>
+                                handleUpdateItemField(
+                                  item._id,
+                                  "mfgDate",
+                                  e.target.value,
+                                )
+                              }
+                              className="w-32 h-8 px-1.5 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            />
+                          </td>
+                          <td className="px-2 py-1.5 border-b border-slate-100">
+                            <input
+                              type="date"
+                              value={item.expiryDate || ""}
+                              min={item.mfgDate || undefined}
+                              onChange={(e) =>
+                                handleUpdateItemField(
+                                  item._id,
+                                  "expiryDate",
+                                  e.target.value,
+                                )
+                              }
+                              className="w-32 h-8 px-1.5 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+                            />
+                            <div className="mt-1">
+                              <ExpiryBadge expiryDate={item.expiryDate} />
+                            </div>
+                          </td>
+                        </>
+                      )}
+
                       <td className="px-2 py-1.5 border-b border-slate-100">
                         <QtyInput
                           value={item.qty}
@@ -1727,6 +1870,15 @@ export default function NewPurchaseFormPage({
                         ₹{Number(item.total ?? 0).toFixed(2)}
                       </td>
                       <td className="px-2 py-1.5 border-b border-slate-100 text-center whitespace-nowrap">
+                        {isBatchEnabled && (
+                          <button
+                            onClick={() => onAddBatchLine?.(item._id)}
+                            className="w-7 h-7 inline-flex items-center justify-center rounded-full text-indigo-500 hover:bg-indigo-50"
+                            title="Add another batch of this product"
+                          >
+                            <Layers className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         <button
                           onClick={() => handleEditItem(item)}
                           disabled={fetchingItemId === item._id}
@@ -2048,10 +2200,14 @@ export default function NewPurchaseFormPage({
         open={showAddItemModal}
         onOpenChange={(open) => {
           setShowAddItemModal(open);
-          if (!open) setEditingCartItem(null);
+          if (!open) {
+            setEditingCartItem(null);
+            setNewItemBarcode("");
+          }
         }}
         onItemCreated={handleNewProductCreated}
         initialItemName={newItemPrefillName}
+        initialBarcode={newItemBarcode}
         editItem={editingCartItem}
       />
 

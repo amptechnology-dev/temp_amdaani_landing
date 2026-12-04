@@ -34,7 +34,15 @@ import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
+import { toast } from "sonner";
 import { useAuth } from "../../context/AuthContext";
+import api from "../../utils/api";
+import {
+  BarcodeScanInput,
+  BatchSelect,
+  ExpiryBadge,
+} from "../batch/BatchWidgets";
+import useBarcodeScanner from "../../src/hooks/useBarcodeScanner";
 
 import InvoiceSummary from "./InvoiceSummary";
 import AddItemFormModal from "./AddItemFormModal";
@@ -641,7 +649,7 @@ function CustomerRequiredModal({ open, onClose }) {
 }
 
 // -------------------------------
-// Inline product combobox for the "add row"
+// Inline product combobox for the "add row" — barcode search added
 // -------------------------------
 function InlineProductCombobox({
   products,
@@ -698,7 +706,8 @@ function InlineProductCombobox({
         (p) =>
           p.name?.toLowerCase().includes(q) ||
           p.hsn?.toLowerCase().includes(q) ||
-          p.sku?.toLowerCase().includes(q),
+          p.sku?.toLowerCase().includes(q) ||
+          p.barcodes?.some((b) => b.toLowerCase().includes(q)),
       )
       .slice(0, 15);
   })();
@@ -749,7 +758,10 @@ function InlineProductCombobox({
       setHighlightIndex((prev) => (prev - 1 < 0 ? totalRows - 1 : prev - 1));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      if (highlightIndex === -1) return;
+      if (highlightIndex === -1) {
+        if (filtered.length === 1) pick(filtered[0]);
+        return;
+      }
       if (highlightIndex < filtered.length) {
         pick(filtered[highlightIndex]);
       } else if (showCreateRow) {
@@ -1000,6 +1012,7 @@ export default function NewInvoiceFormPage({
   handleSaveAndContinue,
 }) {
   const { storeSettings } = useAuth();
+  const isBatchEnabled = Boolean(storeSettings?.batchTracking);
   const showPurchaseRate = Boolean(storeSettings?.showPurchaseRateInSale);
   const [customerForm, setCustomerForm] = useState(() => ({
     ...emptyCustomerForm,
@@ -1226,6 +1239,46 @@ export default function NewInvoiceFormPage({
     }
   };
 
+  // ---- Barcode scan + batch helpers (all useState above are declared) ----
+  const handleScan = async (code) => {
+    try {
+      const res = await api.get("/batch/scan", { params: { code } });
+      const data = res?.data;
+      if (!data?.found) {
+        toast.error(`No product found for barcode ${code}`);
+        return;
+      }
+      if (data.batches?.length && !data.suggestedBatch) {
+        toast.error(`${data.product.name}: all batches are expired`);
+        return;
+      }
+      setAllProducts?.((prev) =>
+        prev.some((p) => p._id === data.product._id)
+          ? prev
+          : [data.product, ...prev],
+      );
+      addToCart(data.product, data.suggestedBatch || undefined);
+    } catch {
+      toast.error("Barcode lookup failed");
+    }
+  };
+
+  useBarcodeScanner(handleScan, {
+    enabled:
+      isBatchEnabled &&
+      !showAddItemModal &&
+      !remarksModalOpen &&
+      !showCustomerRequiredModal,
+  });
+
+  const applyBatchToLine = (lineId, b) => {
+    handleUpdateItemField(lineId, "batch", b?._id || null);
+    handleUpdateItemField(lineId, "batchNo", b?.batchNo || "");
+    handleUpdateItemField(lineId, "mfgDate", b?.mfgDate || null);
+    handleUpdateItemField(lineId, "expiryDate", b?.expiryDate || null);
+    handleUpdateItemField(lineId, "batchQty", b ? Number(b.quantity) : null);
+  };
+
   const handleAddRow = (product) => {
     addToCart(product);
   };
@@ -1244,7 +1297,7 @@ export default function NewInvoiceFormPage({
 
   const handleCartItemUpdated = (updatedProduct) => {
     if (!editingCartItem || !updatedProduct) return;
-    const cartItemId = editingCartItem._id;
+    const cartItemId = editingCartItem.cartItemId ?? editingCartItem._id;
 
     setAllProducts?.((prev) =>
       prev.map((p) => (p._id === updatedProduct._id ? updatedProduct : p)),
@@ -1624,18 +1677,25 @@ export default function NewInvoiceFormPage({
                   </Badge>
                 )}
               </span>
-              <Button
-                size="sm"
-                onClick={() => {
-                  setEditingCartItem(null);
-                  setNewItemPrefillName("");
-                  setShowAddItemModal(true);
-                }}
-                className="h-8 rounded-full text-sm gap-1 bg-blue-600 hover:bg-blue-700 shadow-sm shadow-blue-200"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                New Product
-              </Button>
+              <div className="flex items-center gap-2">
+                {isBatchEnabled && (
+                  <div className="w-56">
+                    <BarcodeScanInput onScan={handleScan} />
+                  </div>
+                )}
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    setEditingCartItem(null);
+                    setNewItemPrefillName("");
+                    setShowAddItemModal(true);
+                  }}
+                  className="h-8 rounded-full text-sm gap-1 bg-blue-600 hover:bg-blue-700 shadow-sm shadow-blue-200"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  New Product
+                </Button>
+              </div>
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0 overflow-x-auto">
@@ -1704,6 +1764,22 @@ export default function NewInvoiceFormPage({
                               String(item.product ?? item._id),
                             )}
                           />
+                        )}
+                        {isBatchEnabled && (
+                          <div className="mt-1 flex items-center gap-1.5 flex-wrap">
+                            <BatchSelect
+                              productId={item.product ?? item._id}
+                              value={item.batch}
+                              onChange={(b) => applyBatchToLine(item._id, b)}
+                            />
+                            <ExpiryBadge expiryDate={item.expiryDate} />
+                            {item.batchQty != null &&
+                              item.qty > item.batchQty && (
+                                <span className="text-[11px] font-medium text-red-500">
+                                  Only {item.batchQty} in this batch
+                                </span>
+                              )}
+                          </div>
                         )}
                       </td>
                       <td className="px-3 py-1.5 border-b border-slate-100 text-slate-500">
@@ -1775,7 +1851,11 @@ export default function NewInvoiceFormPage({
                         <div className="flex items-center justify-center gap-1">
                           <button
                             onClick={() => {
-                              setEditingCartItem(item);
+                              setEditingCartItem({
+                                ...item,
+                                cartItemId: item._id,
+                                _id: item.product || item._id,
+                              });
                               setShowAddItemModal(true);
                             }}
                             className="w-7 h-7 flex items-center justify-center rounded-full text-blue-500 hover:bg-blue-50 hover:text-blue-600"

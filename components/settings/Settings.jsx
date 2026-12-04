@@ -14,6 +14,7 @@ import {
   ChevronRight,
   Settings as SettingsIcon,
   IndianRupee,
+  ScanBarcode,
 } from "lucide-react";
 import { useAuth, permissions } from "../../context/AuthContext";
 import api from "../../utils/api";
@@ -169,6 +170,11 @@ export default function Settings() {
     authState?.user?.store?.settings?.showGstPerUnit,
   );
 
+  const [batchLoading, setBatchLoading] = useState(false);
+  const isBatchEnabled = Boolean(
+    authState?.user?.store?.settings?.batchTracking,
+  );
+
   // ── Toast ──
   const [toast, setToast] = useState(null);
   const showToast = (type, text) => {
@@ -226,6 +232,28 @@ export default function Settings() {
       `MRP management ${!isMrpEnabled ? "enabled" : "disabled"}`,
       setMrpLoading,
     );
+
+  const handleBatchToggle = async () => {
+    const turningOn = !isBatchEnabled;
+    await updateStoreSettings(
+      { batchTracking: turningOn },
+      `Batch, barcode & expiry tracking ${turningOn ? "enabled" : "disabled"}`,
+      setBatchLoading,
+    );
+    if (turningOn) {
+      try {
+        // existing stock → OPENING batch (so sales can pick a batch for old stock too)
+        const r = await api.post("/batch/bootstrap");
+        if (r?.data?.created > 0)
+          showToast(
+            "success",
+            `${r.data.created} items' stock moved to opening batch`,
+          );
+      } catch {
+        /* silent */
+      }
+    }
+  };
 
   const handleGstPerUnitToggle = () =>
     updateStoreSettings(
@@ -432,6 +460,18 @@ export default function Settings() {
                       checked={isGstPerUnitEnabled}
                       onChange={handleGstPerUnitToggle}
                       loading={gstUnitLoading}
+                    />
+                  }
+                />
+                                <SettingsRow
+                  icon={ScanBarcode}
+                  title="Barcode, Batch & Expiry"
+                  description="Barcode scan, batch number, mfg/expiry date and Expiry Report"
+                  right={
+                    <Switch
+                      checked={isBatchEnabled}
+                      onChange={handleBatchToggle}
+                      loading={batchLoading}
                     />
                   }
                 />

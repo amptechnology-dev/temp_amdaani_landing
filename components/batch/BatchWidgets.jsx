@@ -1,0 +1,216 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import JsBarcode from "jsbarcode";
+import { toast } from "sonner";
+import { ScanBarcode, Wand2, Printer } from "lucide-react";
+import api from "../../utils/api";
+import { daysUntil, formatDate, isValidObjectId } from "../../utils/batch";
+
+/* ---------- Expiry badge ---------- */
+export function ExpiryBadge({ expiryDate }) {
+  const d = daysUntil(expiryDate);
+  if (d === null) return null;
+  const tone =
+    d < 0
+      ? "bg-red-50 text-red-600 border-red-200"
+      : d <= 7
+        ? "bg-orange-50 text-orange-600 border-orange-200"
+        : d <= 30
+          ? "bg-amber-50 text-amber-700 border-amber-200"
+          : "bg-emerald-50 text-emerald-600 border-emerald-200";
+  const text =
+    d < 0 ? `Expired ${Math.abs(d)}d ago` : d === 0 ? "Expires today" : `${d}d left`;
+  return (
+    <span
+      className={`inline-block text-[11px] font-medium px-2 py-0.5 rounded-full border ${tone}`}
+    >
+      Exp {formatDate(expiryDate)} · {text}
+    </span>
+  );
+}
+
+/* ---------- Barcode rendering / printing ---------- */
+const renderBarcode = (el, code, height = 50) => {
+  const base = { height, fontSize: 12, margin: 4 };
+  try {
+    JsBarcode(el, code, {
+      ...base,
+      format: /^\d{13}$/.test(code) ? "EAN13" : "CODE128",
+    });
+  } catch {
+    JsBarcode(el, code, { ...base, format: "CODE128" });
+  }
+};
+
+export function BarcodeSvg({ value, height = 40 }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!ref.current || !value) return;
+    try {
+      renderBarcode(ref.current, value, height);
+    } catch {
+      /* invalid chars → nothing to draw */
+    }
+  }, [value, height]);
+  return <svg ref={ref} />;
+}
+
+const esc = (s = "") =>
+  String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+export const printBarcodeLabel = (code, name = "") => {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  renderBarcode(svg, code, 60);
+  const w = window.open("", "_blank");
+  if (!w) return toast.error("Popup blocked — allow popups to print the label");
+  w.document.open();
+  w.document.write(
+    `<html><body style="font-family:Arial;text-align:center;margin:12px">
+      <div style="font-size:12px;font-weight:600;margin-bottom:4px">${esc(name)}</div>
+      ${svg.outerHTML}
+    </body></html>`,
+  );
+  w.document.close();
+  setTimeout(() => w.print(), 300);
+};
+
+/* ---------- Barcode field (type / scan / generate / print) ---------- */
+export function BarcodeField({ value, onChange, productName = "", compact = false }) {
+  const [busy, setBusy] = useState(false);
+
+  const generate = async () => {
+    try {
+      setBusy(true);
+      const res = await api.get("/batch/generate-barcode");
+      const code = res?.data?.barcode;
+      if (!code) throw new Error("no code");
+      onChange(code);
+    } catch {
+      toast.error("Could not generate barcode");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-1.5">
+        <input
+          value={value || ""}
+          onChange={(e) => onChange(e.target.value.trim())}
+          // scanner sends Enter → must NOT submit the surrounding form
+          onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+          placeholder="Scan or type"
+          className={`min-w-0 px-2 border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 ${
+            compact ? "h-8 w-28 text-xs" : "h-9 flex-1 text-sm"
+          }`}
+        />
+        <button
+          type="button"
+          onClick={generate}
+          disabled={busy}
+          title="Generate barcode"
+          className="w-8 h-8 shrink-0 flex items-center justify-center rounded-md border border-slate-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50"
+        >
+          <Wand2 className="w-3.5 h-3.5" />
+        </button>
+        {value && (
+          <button
+            type="button"
+            onClick={() => printBarcodeLabel(value, productName)}
+            title="Print label"
+            className="w-8 h-8 shrink-0 flex items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:bg-slate-50"
+          >
+            <Printer className="w-3.5 h-3.5" />
+          </button>
+        )}
+      </div>
+      {!compact && value && value.length >= 6 && (
+        <div className="mt-1 overflow-hidden">
+          <BarcodeSvg value={value} height={28} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Scan box (always works, even when focus is elsewhere in the page) ---------- */
+export function BarcodeScanInput({ onScan, placeholder = "Scan barcode…" }) {
+  const [value, setValue] = useState("");
+  const ref = useRef(null);
+
+  const submit = () => {
+    const code = value.trim();
+    if (!code) return;
+    onScan(code);
+    setValue("");
+    ref.current?.focus();
+  };
+
+  return (
+    <div className="relative">
+      <ScanBarcode className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-blue-500 pointer-events-none" />
+      <input
+        ref={ref}
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            submit();
+          }
+        }}
+        placeholder={placeholder}
+        className="w-full h-9 pl-8 pr-2 text-sm border border-blue-200 bg-blue-50/40 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400"
+      />
+    </div>
+  );
+}
+
+/* ---------- Batch dropdown for a sale line ---------- */
+export function BatchSelect({ productId, value, onChange }) {
+  const [batches, setBatches] = useState([]);
+  const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    if (!isValidObjectId(productId)) return;
+    let alive = true;
+    setLoading(true);
+    const q = value ? `?include=${value}` : "";
+    api
+      .get(`/batch/product/${productId}${q}`)
+      .then((res) => alive && setBatches(res?.data || []))
+      .catch(() => {})
+      .finally(() => alive && setLoading(false));
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [productId]);
+
+  if (!batches.length) {
+    return (
+      <span className="text-[11px] text-slate-400">
+        {loading ? "Loading batches…" : "No batch stock"}
+      </span>
+    );
+  }
+
+  return (
+    <select
+      value={value || ""}
+      onChange={(e) => onChange(batches.find((b) => b._id === e.target.value) || null)}
+      className="h-7 max-w-[260px] text-[11px] border border-slate-200 rounded-md px-1 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+    >
+      <option value="">Select batch</option>
+      {batches.map((b) => (
+        <option key={b._id} value={b._id} disabled={b.isExpired}>
+          {b.batchNo} · Qty {b.quantity}
+          {b.expiryDate ? ` · Exp ${formatDate(b.expiryDate)}` : ""}
+          {b.isExpired ? " (expired)" : ""}
+        </option>
+      ))}
+    </select>
+  );
+}

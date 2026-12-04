@@ -22,12 +22,14 @@ import {
   HandCoins,
   ClipboardList,
   Ban,
+  CalendarClock,
 } from "lucide-react";
 
 // -----------------------------------------
 // Reports sub-items (single source of truth)
 // hideForStaff: true  ->  role STAFF hole sidebar-e dekhabe na
 // feature: "xyz"      ->  plan-e oi feature na thakle locked dekhabe
+// requiresBatch: true ->  store-e batch tracking ON na thakle dekhabe na
 // -----------------------------------------
 export const reportSubItems = [
   {
@@ -67,6 +69,13 @@ export const reportSubItems = [
     key: "stock",
     requiresStock: true,
     feature: "stockManagement",
+  },
+  {
+    title: "Expiry Report",
+    url: "/dashboard/reports/expiry",
+    icon: CalendarClock,
+    key: "expiry",
+    requiresBatch: true,
   },
   {
     title: "Profit & Loss Report",
@@ -227,14 +236,20 @@ export const sections = [
   },
 ];
 
-// isStaff default false, tai jekhane isStaff pass kora hoy ni
+// isStaff / isBatchEnabled default false, tai jekhane pass kora hoy ni
 // (jemon purono call) segulo age-er moto-i kaj korbe.
 export function isItemVisible(
   item,
-  { isStockEnabled, isPurchaseOrderEnabled, isStaff = false },
+  {
+    isStockEnabled,
+    isPurchaseOrderEnabled,
+    isStaff = false,
+    isBatchEnabled = false,
+  },
 ) {
   if (item.requiresStock && !isStockEnabled) return false;
   if (item.requiresPurchaseOrder && !isPurchaseOrderEnabled) return false;
+  if (item.requiresBatch && !isBatchEnabled) return false;
   if (item.hideForStaff && isStaff) return false;
   return true;
 }
