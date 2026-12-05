@@ -23,6 +23,7 @@ import {
   ClipboardList,
   Ban,
   CalendarClock,
+  Layers,
 } from "lucide-react";
 
 // -----------------------------------------
@@ -75,6 +76,13 @@ export const reportSubItems = [
     url: "/dashboard/reports/expiry",
     icon: CalendarClock,
     key: "expiry",
+    requiresBatch: true,
+  },
+    {
+    title: "Batch Wise Stock Report",
+    url: "/dashboard/reports/batch-stock",
+    icon: Layers,
+    key: "batchStock",
     requiresBatch: true,
   },
   {

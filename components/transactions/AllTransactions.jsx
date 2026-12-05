@@ -7,7 +7,7 @@ import { useTheme } from "../../context/ThemeContext";
 import { themeConfig } from "../../utils/ThemeConfig";
 import api from "../../utils/api";
 import { motion } from "framer-motion";
-import { formatDistanceToNow } from "date-fns";
+import { formatDistanceToNow, format } from "date-fns";
 import {
   Search,
   Loader2,
@@ -25,6 +25,9 @@ import {
   RefreshCw,
   Receipt,
   XCircle,
+  Calendar,
+  User,
+  Hash,
 } from "lucide-react";
 import { toast } from "sonner";
 import { Input } from "@/components/ui/input";
@@ -63,38 +66,32 @@ const DATE_FILTERS = [
 const TAB_FILTERS = [
   { key: "customers", label: "Customers" },
   { key: "vendors", label: "Vendors" },
+  { key: "expenses", label: "Expenses" },
 ];
 
+// Local-timezone YYYY-MM-DD (toISOString UTC dhore, IST te raat/bhor e date ek din pichhiye jay)
+const toLocalYMD = (d) => {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+};
+
 const getStartDate = (filter) => {
-  const now = new Date();
-  const fmt = (d) => d.toISOString().slice(0, 10);
+  const d = new Date();
   switch (filter) {
-    case "today": {
-      const d = new Date(now);
-      d.setHours(0, 0, 0, 0);
-      return fmt(d);
-    }
-    case "week": {
-      const d = new Date(now);
+    case "today":
+      break;
+    case "week":
       d.setDate(d.getDate() - 7);
-      return fmt(d);
-    }
-    case "month": {
-      const d = new Date(now);
-      d.setDate(d.getDate() - 30);
-      return fmt(d);
-    }
-    case "all": {
-      const d = new Date(now);
+      break;
+    case "all":
       d.setFullYear(d.getFullYear() - 10);
-      return fmt(d);
-    }
-    default: {
-      const d = new Date(now);
+      break;
+    case "month":
+    default:
       d.setDate(d.getDate() - 30);
-      return fmt(d);
-    }
+      break;
   }
+  return toLocalYMD(d);
 };
 
 const PAYMENT_ICONS = {
@@ -360,7 +357,7 @@ function recomputePurchaseCalculations(fullPurchase, isIgst) {
 const fetchCustomerPayments = async ({ queryKey }) => {
   const [_key, { filter }] = queryKey;
   const startDate = getStartDate(filter);
-  const endDate = new Date().toISOString().slice(0, 10);
+  const endDate = toLocalYMD(new Date());
   const res = await api.get("/invoice/transactions", {
     params: { startDate, endDate },
   });
@@ -370,11 +367,17 @@ const fetchCustomerPayments = async ({ queryKey }) => {
 const fetchVendorPayments = async ({ queryKey }) => {
   const [_key, { filter }] = queryKey;
   const startDate = getStartDate(filter);
-  const endDate = new Date().toISOString().slice(0, 10);
+  const endDate = toLocalYMD(new Date());
   const res = await api.get("/purchase/transactions", {
     params: { startDate, endDate },
   });
   return res.success ? res.data || [] : [];
+};
+
+// Expenses page er moto sob expense ene, date filter client-side e hoy
+const fetchExpenses = async () => {
+  const res = await api.get("/expense");
+  return res.data?.docs || [];
 };
 
 const fetchStoreData = async () => {
@@ -393,6 +396,9 @@ export default function AllTransactionsPage() {
 
   const [vendorSearch, setVendorSearch] = useState("");
   const [vendorFilter, setVendorFilter] = useState("month");
+
+  const [expenseSearch, setExpenseSearch] = useState("");
+  const [expenseFilter, setExpenseFilter] = useState("month");
 
   const [limit, setLimit] = useState(10);
   const [page, setPage] = useState(1);
@@ -437,8 +443,19 @@ export default function AllTransactionsPage() {
     staleTime: 20000,
   });
 
+  const {
+    data: expenseData,
+    isLoading: expenseLoading,
+    refetch: refetchExpenses,
+  } = useQuery({
+    queryKey: ["all-transactions-expenses"],
+    queryFn: fetchExpenses,
+    staleTime: 20000,
+  });
+
   const customerPayments = customerData ?? [];
   const vendorPayments = vendorData ?? [];
+  const expenses = expenseData ?? [];
 
   const processedCustomerPayments = useMemo(() => {
     const q = customerSearch.trim().toLowerCase();
@@ -462,6 +479,32 @@ export default function AllTransactionsPage() {
       .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
   }, [vendorPayments, vendorSearch]);
 
+  // Expenses: date chip -> search
+  const processedExpenses = useMemo(() => {
+    const start = getStartDate(expenseFilter);
+    const q = expenseSearch.trim().toLowerCase();
+
+    return expenses
+      .filter((e) => {
+        if (!e.date) return false;
+        return toLocalYMD(new Date(e.date)) >= start;
+      })
+      .filter((e) => {
+        if (!q) return true;
+        const headName = (e.head?.[0]?.name || "").toLowerCase();
+        const paidTo = (e.paidTo || "").toLowerCase();
+        const notes = (e.notes || "").toLowerCase();
+        const invoiceRef = (e.invoiceRef || "").toLowerCase();
+        return (
+          headName.includes(q) ||
+          paidTo.includes(q) ||
+          notes.includes(q) ||
+          invoiceRef.includes(q)
+        );
+      })
+      .sort((a, b) => new Date(b.date) - new Date(a.date));
+  }, [expenses, expenseFilter, expenseSearch]);
+
   const customerTotal = useMemo(
     () =>
       processedCustomerPayments
@@ -478,25 +521,70 @@ export default function AllTransactionsPage() {
     [processedVendorPayments],
   );
 
+  const expenseTotal = useMemo(
+    () => processedExpenses.reduce((sum, i) => sum + (i.amount || 0), 0),
+    [processedExpenses],
+  );
+
   const customerCount = processedCustomerPayments.filter(
     (i) => i.status !== "cancelled",
   ).length;
   const vendorCount = processedVendorPayments.filter(
     (i) => i.status !== "cancelled",
   ).length;
+  const expenseCount = processedExpenses.length;
 
   const isVendorTab = activeTab === "vendors";
-  const loading = isVendorTab ? vendorLoading : customerLoading;
-  const search = isVendorTab ? vendorSearch : customerSearch;
-  const setSearch = isVendorTab ? setVendorSearch : setCustomerSearch;
-  const filter = isVendorTab ? vendorFilter : customerFilter;
-  const setFilter = isVendorTab ? setVendorFilter : setCustomerFilter;
-  const list = isVendorTab
-    ? processedVendorPayments
-    : processedCustomerPayments;
+  const isExpenseTab = activeTab === "expenses";
+
+  const loading = isExpenseTab
+    ? expenseLoading
+    : isVendorTab
+      ? vendorLoading
+      : customerLoading;
+
+  const search = isExpenseTab
+    ? expenseSearch
+    : isVendorTab
+      ? vendorSearch
+      : customerSearch;
+  const setSearch = isExpenseTab
+    ? setExpenseSearch
+    : isVendorTab
+      ? setVendorSearch
+      : setCustomerSearch;
+
+  const filter = isExpenseTab
+    ? expenseFilter
+    : isVendorTab
+      ? vendorFilter
+      : customerFilter;
+  const setFilter = isExpenseTab
+    ? setExpenseFilter
+    : isVendorTab
+      ? setVendorFilter
+      : setCustomerFilter;
+
+  const list = isExpenseTab
+    ? processedExpenses
+    : isVendorTab
+      ? processedVendorPayments
+      : processedCustomerPayments;
 
   const totalPages = Math.max(1, Math.ceil(list.length / limit));
   const pagedList = list.slice((page - 1) * limit, page * limit);
+
+  const tableTitle = isExpenseTab
+    ? "Expenses"
+    : isVendorTab
+      ? "Vendor Payments"
+      : "Customer Payments";
+
+  const searchPlaceholder = isExpenseTab
+    ? "Search head, paid to, notes, invoice ref…"
+    : isVendorTab
+      ? "Search vendor / invoice…"
+      : "Search invoices…";
 
   const handleTabChange = (key) => {
     setActiveTab(key);
@@ -521,7 +609,11 @@ export default function AllTransactionsPage() {
   const refreshData = async () => {
     setIsRefreshing(true);
     try {
-      await Promise.all([refetchCustomers(), refetchVendors()]);
+      await Promise.all([
+        refetchCustomers(),
+        refetchVendors(),
+        refetchExpenses(),
+      ]);
     } finally {
       setTimeout(() => setIsRefreshing(false), 500);
     }
@@ -650,6 +742,7 @@ export default function AllTransactionsPage() {
   };
 
   const handleRowClick = (item) => {
+    if (isExpenseTab) return; // expenses er preview nei
     if (isVendorTab && item.purchase?._id) {
       openPurchasePreview(item.purchase._id, item.purchase?.invoiceNumber);
     } else if (!isVendorTab && item.invoice?._id) {
@@ -728,8 +821,6 @@ export default function AllTransactionsPage() {
     }
   };
 
-  const isVendorDialog = Boolean(reverseTarget?.purchase);
-
   return (
     <div className={`min-h-screen p-3 md:p-4 ${currentTheme.background}`}>
       {/* Header — compact */}
@@ -739,7 +830,7 @@ export default function AllTransactionsPage() {
             All Transactions
           </h1>
           <p className={`text-sm ${currentTheme.textSecondary}`}>
-            Payments received from customers & paid to vendors
+            Payments received from customers, paid to vendors & expenses
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -759,7 +850,7 @@ export default function AllTransactionsPage() {
       </div>
 
       {/* Summary strip — compact single row */}
-      <div className="grid grid-cols-2 gap-2 mb-3">
+      <div className="grid grid-cols-3 gap-2 mb-3">
         <div className="bg-white rounded-lg border border-slate-200 px-3 py-2.5 flex items-center gap-2.5">
           <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
             <ArrowDownCircle className="w-4 h-4 text-blue-600" />
@@ -786,6 +877,19 @@ export default function AllTransactionsPage() {
             </p>
           </div>
         </div>
+        <div className="bg-white rounded-lg border border-slate-200 px-3 py-2.5 flex items-center gap-2.5">
+          <div className="w-8 h-8 rounded-lg bg-rose-50 flex items-center justify-center shrink-0">
+            <Wallet className="w-4 h-4 text-rose-600" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-xs text-slate-400 leading-tight">
+              Expenses ({expenseCount})
+            </p>
+            <p className="text-base font-bold text-rose-600 leading-tight">
+              {expenseLoading ? "…" : formatAmount(expenseTotal)}
+            </p>
+          </div>
+        </div>
       </div>
 
       {/* Search + limit — compact single row */}
@@ -793,9 +897,7 @@ export default function AllTransactionsPage() {
         <div className="relative flex-1">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <Input
-            placeholder={
-              isVendorTab ? "Search vendor / invoice…" : "Search invoices…"
-            }
+            placeholder={searchPlaceholder}
             className="pl-9 h-9 text-sm rounded-lg"
             value={search}
             onChange={handleSearchChange}
@@ -809,7 +911,7 @@ export default function AllTransactionsPage() {
         </div>
 
         <Select
-          value={limit}
+          value={String(limit)}
           onValueChange={(v) => {
             setLimit(Number(v));
             setPage(1);
@@ -820,7 +922,7 @@ export default function AllTransactionsPage() {
           </SelectTrigger>
           <SelectContent>
             {[10, 25, 50, 100].map((x) => (
-              <SelectItem key={x} value={x} className="text-sm">
+              <SelectItem key={x} value={String(x)} className="text-sm">
                 {x} / page
               </SelectItem>
             ))}
@@ -856,7 +958,7 @@ export default function AllTransactionsPage() {
       <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
         <div className="flex items-center justify-between px-3 py-2.5 border-b border-slate-200 bg-slate-50">
           <span className="text-base font-semibold text-slate-700">
-            {isVendorTab ? "Vendor Payments" : "Customer Payments"}
+            {tableTitle}
           </span>
           <span className="text-sm text-slate-400">
             Showing {pagedList.length} of {list.length}
@@ -872,15 +974,114 @@ export default function AllTransactionsPage() {
           <div className="flex flex-col items-center justify-center py-14 text-center">
             <Receipt className="w-11 h-11 text-slate-300 mb-2" />
             <p className="text-base font-semibold text-slate-700">
-              No {isVendorTab ? "payments" : "receipts"} found
+              {isExpenseTab
+                ? "No expenses found"
+                : `No ${isVendorTab ? "payments" : "receipts"} found`}
             </p>
             <p className="text-sm text-slate-400 max-w-xs mt-0.5">
               {search
                 ? `No results match "${search}".`
-                : `No ${isVendorTab ? "payments made" : "payments received"} in the selected period.`}
+                : isExpenseTab
+                  ? "No expenses in the selected period."
+                  : `No ${isVendorTab ? "payments made" : "payments received"} in the selected period.`}
             </p>
           </div>
+        ) : isExpenseTab ? (
+          /* ---------- Expenses table ---------- */
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm border-collapse">
+              <thead>
+                <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide border-b border-slate-200">
+                  <th className="text-left font-semibold px-3 py-2 w-8">#</th>
+                  <th className="text-left font-semibold px-3 py-2">Head</th>
+                  <th className="text-left font-semibold px-3 py-2">Paid To</th>
+                  <th className="text-left font-semibold px-3 py-2">Method</th>
+                  <th className="text-left font-semibold px-3 py-2">Date</th>
+                  <th className="text-left font-semibold px-3 py-2">
+                    Ref / Notes
+                  </th>
+                  <th className="text-right font-semibold px-3 py-2">Amount</th>
+                </tr>
+              </thead>
+              <tbody>
+                {pagedList.map((expense, index) => {
+                  const headName = expense.head?.[0]?.name || "Uncategorized";
+                  const MethodIcon = getPaymentIcon(expense.paymentMethod);
+
+                  return (
+                    <motion.tr
+                      key={expense._id}
+                      initial={{ opacity: 0 }}
+                      animate={{ opacity: 1 }}
+                      transition={{ duration: 0.15 }}
+                      className={`border-b border-slate-100 last:border-0 hover:bg-blue-50/60 transition-colors ${
+                        index % 2 === 1 ? "bg-slate-50/40" : "bg-white"
+                      }`}
+                    >
+                      <td className="px-3 py-2 text-slate-400 text-sm align-middle">
+                        {(page - 1) * limit + index + 1}
+                      </td>
+
+                      <td className="px-3 py-2 align-middle">
+                        <span className="font-medium text-slate-800 truncate text-sm">
+                          {headName}
+                        </span>
+                      </td>
+
+                      <td className="px-3 py-2 text-slate-500 text-sm align-middle whitespace-nowrap">
+                        <span className="flex items-center gap-1.5">
+                          <User className="w-3.5 h-3.5" />
+                          {expense.paidTo || "—"}
+                        </span>
+                      </td>
+
+                      <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        <Badge
+                          variant="outline"
+                          className="text-[11px] flex items-center gap-1 w-fit capitalize"
+                        >
+                          <MethodIcon className="w-3.5 h-3.5" />
+                          {expense.paymentMethod || "—"}
+                        </Badge>
+                      </td>
+
+                      <td className="px-3 py-2 text-slate-500 text-sm align-middle whitespace-nowrap">
+                        <span className="flex items-center gap-1.5">
+                          <Calendar className="w-3.5 h-3.5" />
+                          {expense.date
+                            ? format(new Date(expense.date), "dd MMM yyyy")
+                            : "—"}
+                        </span>
+                      </td>
+
+                      <td className="px-3 py-2 text-slate-400 text-xs align-middle max-w-[180px] truncate">
+                        {expense.invoiceRef && (
+                          <span className="flex items-center gap-1">
+                            <Hash className="w-3.5 h-3.5" />
+                            {expense.invoiceRef}
+                          </span>
+                        )}
+                        {expense.notes && (
+                          <span className="italic truncate block">
+                            {expense.notes}
+                          </span>
+                        )}
+                        {!expense.invoiceRef && !expense.notes && "—"}
+                      </td>
+
+                      <td className="px-3 py-2 text-right align-middle whitespace-nowrap">
+                        <span className="text-rose-600 font-semibold text-sm">
+                          {formatAmount(expense.amount)}
+                        </span>
+                      </td>
+                    </motion.tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
         ) : (
+          /* ---------- Customer / Vendor payments table ---------- */
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-collapse">
               <thead>
@@ -1098,9 +1299,7 @@ export default function AllTransactionsPage() {
         <DialogContent className="sm:max-w-[420px]">
           <DialogHeader>
             <DialogTitle>Cancel Payment</DialogTitle>
-            <DialogDescription>
-              Put your reason...
-            </DialogDescription>
+            <DialogDescription>Put your reason...</DialogDescription>
           </DialogHeader>
 
           <div>
