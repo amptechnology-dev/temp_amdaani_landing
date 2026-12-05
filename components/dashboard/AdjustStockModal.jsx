@@ -1,9 +1,12 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { Plus, Minus, X, Loader2, ChevronDown } from "lucide-react";
+import { useState, useEffect, useMemo } from "react";
+import { Plus, Minus, X, Loader2, ChevronDown, ScanBarcode } from "lucide-react";
 import { toast } from "sonner";
 import api from "../../utils/api";
+import { useAuth } from "../../context/AuthContext";
+import { BarcodeField } from "../batch/BatchWidgets";
+import { formatDate, isValidObjectId, todayInput } from "../../utils/batch";
 
 const todayStr = () => new Date().toISOString().split("T")[0];
 
@@ -24,7 +27,18 @@ const REMOVE_REASONS = [
   { id: "PURCHASE_RETURN", name: "Purchase Return" },
 ];
 
+const NEW_BATCH = "__new__";
+
+const batchOptionLabel = (b) =>
+  `Qty ${b.quantity}` +
+  (b.expiryDate ? ` · Exp ${formatDate(b.expiryDate)}` : " · No expiry") +
+  (b.createdAt ? ` · Added ${formatDate(b.createdAt)}` : "") +
+  (b.isExpired ? " (expired)" : "");
+
 export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
+  const { storeSettings } = useAuth();
+  const isBatchEnabled = Boolean(storeSettings?.batchTracking);
+
   const [actionType, setActionType] = useState("add");
   const [date, setDate] = useState(todayStr());
   const [quantity, setQuantity] = useState("");
@@ -33,6 +47,15 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
   const [remarks, setRemarks] = useState("");
   const [errors, setErrors] = useState({});
   const [loading, setLoading] = useState(false);
+
+  // ---- batch state ----
+  const [batches, setBatches] = useState([]);
+  const [batchesLoading, setBatchesLoading] = useState(false);
+  const [batchChoice, setBatchChoice] = useState(""); // batch _id | NEW_BATCH | ""
+  const [barcode, setBarcode] = useState("");
+  const [barcodeGenerated, setBarcodeGenerated] = useState(false);
+  const [mfgDate, setMfgDate] = useState("");
+  const [expiryDate, setExpiryDate] = useState("");
 
   const reasonOptions = actionType === "add" ? ADD_REASONS : REMOVE_REASONS;
 
@@ -46,13 +69,47 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
       setReason("");
       setRemarks("");
       setErrors({});
+      setBatchChoice("");
+      setBarcode("");
+      setBarcodeGenerated(false);
+      setMfgDate("");
+      setExpiryDate("");
     }
   }, [open, item]);
 
-  // Reset reason whenever action type changes (Add <-> Reduce have different reason sets)
+  // Reset reason + batch choice whenever action type changes
   useEffect(() => {
     setReason("");
+    setBatchChoice("");
+    setErrors({});
   }, [actionType]);
+
+  // Load batches of this product
+  useEffect(() => {
+    if (!open || !isBatchEnabled || !isValidObjectId(item?._id)) {
+      setBatches([]);
+      return;
+    }
+    let alive = true;
+    setBatchesLoading(true);
+    api
+      .get(`/batch/product/${item._id}?all=true`)
+      .then((res) => alive && setBatches(res?.data || []))
+      .catch(() => alive && setBatches([]))
+      .finally(() => alive && setBatchesLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [open, isBatchEnabled, item?._id]);
+
+  // Reduce → only batches that have stock (expired allowed, for damage/expired removal)
+  // Add    → all batches that are not expired
+  const batchOptions = useMemo(() => {
+    if (actionType === "reduce") return batches.filter((b) => b.quantity > 0);
+    return batches.filter((b) => !b.isExpired);
+  }, [batches, actionType]);
+
+  const selectedBatch = batches.find((b) => b._id === batchChoice) || null;
 
   if (!open || !item) return null;
 
@@ -76,6 +133,30 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
     if (!date) {
       errs.date = "Date is required";
     }
+
+    if (isBatchEnabled) {
+      if (!batchChoice) {
+        errs.batch =
+          actionType === "add"
+            ? "Select a batch or create a new one"
+            : "Select a batch";
+      } else if (
+        actionType === "reduce" &&
+        selectedBatch &&
+        qtyNum > Number(selectedBatch.quantity)
+      ) {
+        errs.quantity = `Only ${selectedBatch.quantity} available in this batch`;
+      }
+
+      if (actionType === "add" && batchChoice === NEW_BATCH) {
+        if (mfgDate && expiryDate && expiryDate < mfgDate) {
+          errs.expiryDate = "Expiry date cannot be before manufacture date";
+        } else if (expiryDate && expiryDate < todayInput()) {
+          errs.expiryDate = "Expiry date is already in the past";
+        }
+      }
+    }
+
     setErrors(errs);
     return Object.keys(errs).length === 0;
   };
@@ -90,15 +171,19 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
 
     const selectedReason = reasonOptions.find((r) => r.id === reason);
 
-    // ✅ FIX: transactionType must be the actual reason id (DAMAGE, EXPIRED,
-    // PURCHASE_RETURN, SALE_RETURN, NEW_PURCHASE, FREE_STOCK, STOCK_CORRECTION,
-    // INTERNAL_USE) — exactly matching backend StockTransactionType enum.
-    // This is exactly how the mobile app (AdjustStockBottomSheet.jsx) sends it:
-    //   transactionType: reason  →  reason === selectedReason.id
-    // Previously this was hardcoded to "ADJUSTMENT" with the real reason stuck
-    // in a separate `reason` field the backend/report never reads — so
-    // Stock Report filters (Damage / Expired / Purchase Return / Sale Return)
-    // never matched web-created adjustments.
+    const batchPayload = !isBatchEnabled
+      ? {}
+      : actionType === "add" && batchChoice === NEW_BATCH
+        ? {
+            newBatch: true,
+            barcode: barcode.trim(),
+            barcodeGenerated: Boolean(barcodeGenerated),
+            mfgDate: mfgDate || null,
+            expiryDate: expiryDate || null,
+          }
+        : { batchId: batchChoice };
+
+    // transactionType must be the actual reason id — exactly matching backend enum
     const body = {
       productId: item._id,
       quantity: finalQuantity,
@@ -106,6 +191,7 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
       transactionType: selectedReason?.id,
       remarks: remarks || "",
       date,
+      ...batchPayload,
     };
 
     try {
@@ -130,7 +216,7 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
         className="absolute inset-0 bg-black/40"
         onClick={() => !loading && onClose()}
       />
-      <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6">
+      <div className="relative bg-white rounded-2xl shadow-xl w-full max-w-md p-6 max-h-[92vh] overflow-y-auto">
         <div className="flex items-start justify-between mb-1">
           <div>
             <h3 className="font-bold text-[16px] text-slate-900">
@@ -208,6 +294,111 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
               <p className="text-[11.5px] text-red-600 mt-1">{errors.reason}</p>
             )}
           </div>
+
+          {/* Batch (only when Barcode / Expiry tracking is ON) */}
+          {isBatchEnabled && (
+            <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-3">
+              <div className="flex items-center gap-2 text-slate-700 font-semibold text-[13px]">
+                <ScanBarcode className="w-3.5 h-3.5 text-blue-600" />
+                Batch
+              </div>
+
+              <div>
+                <div className="relative">
+                  <select
+                    value={batchChoice}
+                    onChange={(e) => setBatchChoice(e.target.value)}
+                    disabled={loading || batchesLoading}
+                    className="w-full h-10 pl-3 pr-8 rounded-lg border border-slate-200 text-[13.5px] bg-white appearance-none focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                  >
+                    <option value="" disabled>
+                      {batchesLoading ? "Loading batches…" : "Select batch"}
+                    </option>
+                    {actionType === "add" && (
+                      <option value={NEW_BATCH}>+ New batch</option>
+                    )}
+                    {batchOptions.map((b) => (
+                      <option key={b._id} value={b._id}>
+                        {batchOptionLabel(b)}
+                      </option>
+                    ))}
+                  </select>
+                  <ChevronDown
+                    size={15}
+                    className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400"
+                  />
+                </div>
+                {errors.batch && (
+                  <p className="text-[11.5px] text-red-600 mt-1">
+                    {errors.batch}
+                  </p>
+                )}
+                {actionType === "reduce" &&
+                  !batchesLoading &&
+                  batchOptions.length === 0 && (
+                    <p className="text-[11.5px] text-amber-600 mt-1">
+                      No batch with stock found for this product.
+                    </p>
+                  )}
+                {actionType === "reduce" && selectedBatch && (
+                  <p className="text-[11.5px] text-slate-500 mt-1">
+                    Available in this batch: {selectedBatch.quantity}
+                  </p>
+                )}
+              </div>
+
+              {actionType === "add" && batchChoice === NEW_BATCH && (
+                <div className="space-y-3">
+                  <div>
+                    <label className="text-[12.5px] font-semibold text-slate-600 mb-1.5 block">
+                      Barcode
+                    </label>
+                    <BarcodeField
+                      value={barcode}
+                      productName={item.name}
+                      onChange={(v, generated) => {
+                        setBarcode(v);
+                        setBarcodeGenerated(Boolean(generated));
+                      }}
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-[12.5px] font-semibold text-slate-600 mb-1.5 block">
+                        Mfg Date
+                      </label>
+                      <input
+                        type="date"
+                        value={mfgDate}
+                        max={todayInput()}
+                        onChange={(e) => setMfgDate(e.target.value)}
+                        disabled={loading}
+                        className="w-full h-10 px-2 rounded-lg border border-slate-200 text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-[12.5px] font-semibold text-slate-600 mb-1.5 block">
+                        Expiry Date
+                      </label>
+                      <input
+                        type="date"
+                        value={expiryDate}
+                        min={mfgDate || undefined}
+                        onChange={(e) => setExpiryDate(e.target.value)}
+                        disabled={loading}
+                        className="w-full h-10 px-2 rounded-lg border border-slate-200 text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
+                      />
+                    </div>
+                  </div>
+                  {errors.expiryDate && (
+                    <p className="text-[11.5px] text-red-600">
+                      {errors.expiryDate}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Date */}
           <div>

@@ -351,6 +351,7 @@ export default function PurchaseFlow() {
           mfgDate: toDateInput(item.mfgDate),
           expiryDate: toDateInput(item.expiryDate),
           barcode: item.barcode || "",
+          barcodeAsBatch: Boolean(item.barcodeAsBatch),
         };
       });
 
@@ -421,7 +422,8 @@ export default function PurchaseFlow() {
           mrp: Number(product.mrp || 0),
           qty: 1,
           // ✅ batch details prefill
-          batchNo: batch?.batchNo || "",
+          batchNo: "", // ✅ নতুন purchase = নতুন batch, backend auto-generate করবে
+          barcodeAsBatch: false,
           mfgDate: toDateInput(batch?.mfgDate),
           expiryDate: toDateInput(batch?.expiryDate),
           barcode: product.barcodes?.[0] || "",
@@ -456,8 +458,9 @@ export default function PurchaseFlow() {
         ...src,
         _id: `${src.product}-${Date.now().toString(36)}`,
         qty: 1,
-        previousQty: 0, // new line → nothing to reverse at product level
+        previousQty: 0,
         batchNo: "",
+        barcodeAsBatch: false, 
         mfgDate: "",
         expiryDate: "",
       };
@@ -600,6 +603,7 @@ export default function PurchaseFlow() {
             gstAmount: Number(item.gstAmount.toFixed(2)),
             total: Number(item.total.toFixed(2)),
             batchNo: (item.batchNo || "").trim(),
+            barcodeAsBatch: Boolean(item.barcodeAsBatch),
             mfgDate: normalizeDate(item.mfgDate),
             expiryDate: normalizeDate(item.expiryDate),
             barcode: (item.barcode || "").trim(),

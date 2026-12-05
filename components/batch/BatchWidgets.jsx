@@ -20,7 +20,11 @@ export function ExpiryBadge({ expiryDate }) {
           ? "bg-amber-50 text-amber-700 border-amber-200"
           : "bg-emerald-50 text-emerald-600 border-emerald-200";
   const text =
-    d < 0 ? `Expired ${Math.abs(d)}d ago` : d === 0 ? "Expires today" : `${d}d left`;
+    d < 0
+      ? `Expired ${Math.abs(d)}d ago`
+      : d === 0
+        ? "Expires today"
+        : `${d}d left`;
   return (
     <span
       className={`inline-block text-[11px] font-medium px-2 py-0.5 rounded-full border ${tone}`}
@@ -57,7 +61,13 @@ export function BarcodeSvg({ value, height = 40 }) {
 }
 
 const esc = (s = "") =>
-  String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  String(s).replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
 
 export const printBarcodeLabel = (code, name = "") => {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -76,7 +86,12 @@ export const printBarcodeLabel = (code, name = "") => {
 };
 
 /* ---------- Barcode field (type / scan / generate / print) ---------- */
-export function BarcodeField({ value, onChange, productName = "", compact = false }) {
+export function BarcodeField({
+  value,
+  onChange,
+  productName = "",
+  compact = false,
+}) {
   const [busy, setBusy] = useState(false);
 
   const generate = async () => {
@@ -85,7 +100,7 @@ export function BarcodeField({ value, onChange, productName = "", compact = fals
       const res = await api.get("/batch/generate-barcode");
       const code = res?.data?.barcode;
       if (!code) throw new Error("no code");
-      onChange(code);
+      onChange(code, true);
     } catch {
       toast.error("Could not generate barcode");
     } finally {
@@ -98,8 +113,7 @@ export function BarcodeField({ value, onChange, productName = "", compact = fals
       <div className="flex items-center gap-1.5">
         <input
           value={value || ""}
-          onChange={(e) => onChange(e.target.value.trim())}
-          // scanner sends Enter → must NOT submit the surrounding form
+          onChange={(e) => onChange(e.target.value.trim(), false)}
           onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
           placeholder="Scan or type"
           className={`min-w-0 px-2 border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 ${
@@ -200,14 +214,16 @@ export function BatchSelect({ productId, value, onChange }) {
   return (
     <select
       value={value || ""}
-      onChange={(e) => onChange(batches.find((b) => b._id === e.target.value) || null)}
+      onChange={(e) =>
+        onChange(batches.find((b) => b._id === e.target.value) || null)
+      }
       className="h-7 max-w-[260px] text-[11px] border border-slate-200 rounded-md px-1 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
     >
       <option value="">Select batch</option>
       {batches.map((b) => (
         <option key={b._id} value={b._id} disabled={b.isExpired}>
-          {b.batchNo} · Qty {b.quantity}
-          {b.expiryDate ? ` · Exp ${formatDate(b.expiryDate)}` : ""}
+          Qty {b.quantity}
+          {b.expiryDate ? ` · Exp ${formatDate(b.expiryDate)}` : " · No expiry"}
           {b.isExpired ? " (expired)" : ""}
         </option>
       ))}

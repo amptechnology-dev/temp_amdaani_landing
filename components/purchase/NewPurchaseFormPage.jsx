@@ -955,7 +955,7 @@ export default function NewPurchaseFormPage({
             ? prev
             : [data.product, ...prev],
         );
-        addToCart(data.product);
+        addToCart(data.product, data.suggestedBatch || undefined);
         return;
       }
       // unknown barcode → create a new product with this barcode prefilled
@@ -1286,7 +1286,7 @@ export default function NewPurchaseFormPage({
     handleUpdateItemField(id, "isPurchaseTaxInclusive", !current);
   };
 
-  const addRowColSpan = (isMrpEnabled ? 9 : 8) + (isBatchEnabled ? 4 : 0);
+  const addRowColSpan = (isMrpEnabled ? 9 : 8) + (isBatchEnabled ? 3 : 0);
 
   const productDiscountTotal = cartItems.reduce((sum, item) => {
     const cost = Number(item.costPrice || 0);
@@ -1587,10 +1587,10 @@ export default function NewPurchaseFormPage({
               className={
                 isMrpEnabled
                   ? isBatchEnabled
-                    ? "min-w-[1600px]"
+                    ? "min-w-[1480px]"
                     : "min-w-[1020px]"
                   : isBatchEnabled
-                    ? "min-w-[1520px]"
+                    ? "min-w-[1400px]"
                     : "min-w-[940px]"
               }
             >
@@ -1614,9 +1614,6 @@ export default function NewPurchaseFormPage({
                       <>
                         <th className="text-left font-semibold px-2 py-2.5 border-b border-blue-100 w-44">
                           Barcode
-                        </th>
-                        <th className="text-left font-semibold px-2 py-2.5 border-b border-blue-100 w-28">
-                          Batch No
                         </th>
                         <th className="text-left font-semibold px-2 py-2.5 border-b border-blue-100 w-36">
                           Mfg Date
@@ -1698,23 +1695,14 @@ export default function NewPurchaseFormPage({
                               compact
                               value={item.barcode}
                               productName={item.name}
-                              onChange={(v) =>
-                                handleUpdateItemField(item._id, "barcode", v)
-                              }
-                            />
-                          </td>
-                          <td className="px-2 py-1.5 border-b border-slate-100">
-                            <input
-                              value={item.batchNo || ""}
-                              onChange={(e) =>
+                              onChange={(v, generated) => {
+                                handleUpdateItemField(item._id, "barcode", v);
                                 handleUpdateItemField(
                                   item._id,
-                                  "batchNo",
-                                  e.target.value,
-                                )
-                              }
-                              placeholder="Batch no"
-                              className="w-24 h-8 px-2 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                  "barcodeAsBatch",
+                                  Boolean(generated),
+                                );
+                              }}
                             />
                           </td>
                           <td className="px-2 py-1.5 border-b border-slate-100">

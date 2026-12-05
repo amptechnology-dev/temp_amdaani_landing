@@ -1482,7 +1482,7 @@ export default function AddItemFormModal({
         openingStock: "",
         openingStockValue: "",
         barcode: initialBarcode,
-        batchNo: "",
+        barcodeGenerated: false,
         mfgDate: "",
         expiryDate: "",
       };
@@ -1552,7 +1552,7 @@ export default function AddItemFormModal({
       openingStock: fyStock?.stock > 0 ? String(fyStock.stock) : "",
       openingStockValue: fyStock?.value > 0 ? String(fyStock.value) : "",
       barcode: activeItem.barcodes?.[0] || "",
-      batchNo: activeItem.openingBatch?.batchNo || "",
+      barcodeGenerated: false,
       mfgDate: toDateInput(activeItem.openingBatch?.mfgDate),
       expiryDate: toDateInput(activeItem.openingBatch?.expiryDate),
     };
@@ -1655,10 +1655,13 @@ export default function AddItemFormModal({
         purchaseDiscount: purchaseDiscountValue,
         purchaseDiscountType: values.purchaseDiscountType,
         purchaseDiscountPercentage,
+        // Batch No কোথাও যায় না। Backend নিজে বানায়:
+        //  - barcodeGenerated = true  → barcode-ই batch no
+        //  - barcodeGenerated = false → backend auto-generate করে (hidden)
         ...(isBatchEnabled
           ? {
               barcode: values.barcode?.trim() || "",
-              batchNo: values.batchNo?.trim() || "",
+              barcodeGenerated: Boolean(values.barcodeGenerated),
               mfgDate: values.mfgDate || null,
               expiryDate: values.expiryDate || null,
             }
@@ -1834,29 +1837,27 @@ export default function AddItemFormModal({
                     />
                   </div>
 
+                  {/* ---- Barcode & Expiry (Batch No নেই, backend hidden রাখে) ---- */}
                   {isBatchEnabled && (
                     <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 space-y-2">
                       <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm">
                         <ScanBarcode className="w-3.5 h-3.5 text-blue-600" />
-                        Barcode, Batch & Expiry
+                        Barcode & Expiry
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                         <div>
                           <Label>Barcode</Label>
                           <BarcodeField
                             value={values.barcode}
                             productName={values.itemName}
-                            onChange={(v) => setFieldValue("barcode", v)}
-                          />
-                        </div>
-                        <div>
-                          <Label>Batch No</Label>
-                          <Input
-                            name="batchNo"
-                            value={values.batchNo}
-                            onChange={handleChange}
-                            placeholder="e.g. B-2401"
-                            className="mt-0.5 h-9"
+                            onChange={(v, generated) => {
+                              setFieldValue("barcode", v);
+                              // 🪄 দিয়ে বানালে true, নিজে type/scan করলে false
+                              setFieldValue(
+                                "barcodeGenerated",
+                                Boolean(generated),
+                              );
+                            }}
                           />
                         </div>
                         <div>
@@ -1881,10 +1882,6 @@ export default function AddItemFormModal({
                           />
                         </div>
                       </div>
-                      <p className="text-[11px] text-slate-400">
-                        Batch details apply to the Opening Stock. Stock bought
-                        later is batched on the Purchase screen.
-                      </p>
                     </div>
                   )}
 
