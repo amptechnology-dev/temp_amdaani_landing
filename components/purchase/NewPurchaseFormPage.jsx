@@ -1361,31 +1361,38 @@ export default function NewPurchaseFormPage({
               </div>
             </div>
 
-            <div className="flex flex-wrap gap-2">
-              <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 px-2.5 py-1 rounded-full text-sm text-slate-600 font-medium">
-                <Calendar className="w-3.5 h-3.5 text-slate-400" />
+            <div className="flex flex-wrap items-center gap-2">
+              {/* Date */}
+              <div className="flex items-center gap-2 h-9 bg-slate-50 border border-slate-200 px-3 rounded-lg text-sm text-slate-600 font-medium hover:border-slate-300 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:bg-white transition-all">
+                <Calendar className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 <input
                   type="date"
                   value={purchaseDate}
                   onChange={(e) => setPurchaseDate(e.target.value)}
                   max={format(new Date(), "yyyy-MM-dd")}
-                  className="bg-transparent outline-none text-sm text-slate-600 font-medium cursor-pointer"
+                  className="bg-transparent outline-none text-sm text-slate-700 font-medium cursor-pointer"
                 />
               </div>
-              <div className="flex items-center gap-1.5 bg-blue-600 px-3 py-1 rounded-full text-sm text-white font-semibold shadow-sm shadow-blue-200">
-                <Hash className="w-3.5 h-3.5 text-blue-200 shrink-0" />
-                {isEditMode ? (
-                  purchaseNumber || "Loading..."
-                ) : (
+
+              {/* Purchase Number */}
+              {isEditMode ? (
+                <div className="flex items-center gap-2 h-9 bg-blue-50 border border-blue-200 px-3 rounded-lg text-sm text-blue-700 font-semibold">
+                  <Hash className="w-3.5 h-3.5 text-blue-500 shrink-0" />
+                  {purchaseNumber || "Loading..."}
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 h-9 w-full sm:w-64 bg-slate-50 border border-slate-200 px-3 rounded-lg hover:border-slate-300 focus-within:border-blue-400 focus-within:ring-2 focus-within:ring-blue-500/20 focus-within:bg-white transition-all">
+                  <Hash className="w-3.5 h-3.5 text-blue-500 shrink-0" />
                   <input
                     value={purchaseNumber}
                     onChange={(e) => setPurchaseNumber(e.target.value)}
                     maxLength={30}
                     placeholder="Enter purchase number"
-                    className="bg-transparent outline-none w-64 placeholder:text-blue-200 text-white text-sm"
+                    aria-label="Purchase number"
+                    className="flex-1 min-w-0 bg-transparent outline-none text-sm font-semibold text-slate-800 placeholder:font-normal placeholder:text-slate-400"
                   />
-                )}
-              </div>
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1789,7 +1796,7 @@ export default function NewPurchaseFormPage({
                       </td>
 
                       <td className="px-2 py-1.5 text-center whitespace-nowrap align-top">
-                        {isBatchEnabled && (
+                        {/* {isBatchEnabled && (
                           <button
                             onClick={() => onAddBatchLine?.(item._id)}
                             className="w-7 h-7 inline-flex items-center justify-center rounded-full text-indigo-500 hover:bg-indigo-50"
@@ -1797,7 +1804,7 @@ export default function NewPurchaseFormPage({
                           >
                             <Layers className="w-3.5 h-3.5" />
                           </button>
-                        )}
+                        )} */}
                         <button
                           onClick={() => handleEditItem(item)}
                           disabled={fetchingItemId === item._id}
