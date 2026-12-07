@@ -1286,7 +1286,7 @@ export default function NewPurchaseFormPage({
     handleUpdateItemField(id, "isPurchaseTaxInclusive", !current);
   };
 
-  const addRowColSpan = (isMrpEnabled ? 9 : 8) + (isBatchEnabled ? 3 : 0);
+  const addRowColSpan = isMrpEnabled ? 9 : 8;
 
   const productDiscountTotal = cartItems.reduce((sum, item) => {
     const cost = Number(item.costPrice || 0);
@@ -1583,24 +1583,13 @@ export default function NewPurchaseFormPage({
           </CardHeader>
 
           <CardContent className="p-0 overflow-x-auto w-full min-w-0 no-scrollbar">
-            <div
-              className={
-                isMrpEnabled
-                  ? isBatchEnabled
-                    ? "min-w-[1480px]"
-                    : "min-w-[1020px]"
-                  : isBatchEnabled
-                    ? "min-w-[1400px]"
-                    : "min-w-[940px]"
-              }
-            >
+            <div className={isMrpEnabled ? "min-w-[1020px]" : "min-w-[940px]"}>
               <table className="w-full text-sm border-collapse">
                 <thead>
                   <tr className="bg-blue-50/70 text-blue-900/70 text-xs uppercase tracking-wide">
                     <th className="text-left font-semibold px-2 py-2.5 border-b border-blue-100 w-8">
                       #
                     </th>
-                    {/* Product: width nai, baki sob jayga e pabe */}
                     <th className="text-left font-semibold px-3 py-2.5 border-b border-blue-100 min-w-[200px]">
                       Product
                     </th>
@@ -1610,19 +1599,6 @@ export default function NewPurchaseFormPage({
                     <th className="text-left font-semibold px-2 py-2.5 border-b border-blue-100 w-16">
                       Unit
                     </th>
-                    {isBatchEnabled && (
-                      <>
-                        <th className="text-left font-semibold px-2 py-2.5 border-b border-blue-100 w-44">
-                          Barcode
-                        </th>
-                        <th className="text-left font-semibold px-2 py-2.5 border-b border-blue-100 w-36">
-                          Mfg Date
-                        </th>
-                        <th className="text-left font-semibold px-2 py-2.5 border-b border-blue-100 w-44">
-                          Expiry Date
-                        </th>
-                      </>
-                    )}
                     <th className="text-center font-semibold px-2 py-2.5 border-b border-blue-100 w-24">
                       Qty
                     </th>
@@ -1643,21 +1619,28 @@ export default function NewPurchaseFormPage({
                     <th className="text-right font-semibold px-3 py-2.5 border-b border-blue-100 w-24">
                       Total
                     </th>
-                    <th className="w-20 border-b border-blue-100"></th>
+                    <th className="w-24 border-b border-blue-100"></th>
                   </tr>
                 </thead>
-                <tbody>
-                  {cartItems.map((item, i) => (
-                    <tr
-                      key={item._id}
-                      className={`hover:bg-blue-50/50 transition-colors ${
-                        i % 2 === 1 ? "bg-slate-50/40" : "bg-white"
-                      }`}
-                    >
-                      <td className="px-3 py-1.5 border-b border-slate-100 text-slate-400">
+
+                {cartItems.map((item, i) => (
+                  <tbody
+                    key={item._id}
+                    className={`border-b border-slate-200 ${
+                      i % 2 === 1 ? "bg-slate-50/40" : "bg-white"
+                    }`}
+                  >
+                    {/* ── Row 1: main item fields ── */}
+                    <tr className="hover:bg-blue-50/50 transition-colors">
+                      <td
+                        className={`px-3 py-1.5 text-slate-400 align-top ${
+                          isBatchEnabled ? "" : "border-b border-slate-100"
+                        }`}
+                      >
                         {i + 1}
                       </td>
-                      <td className="px-3 py-1.5 border-b border-slate-100 font-medium text-slate-800">
+
+                      <td className="px-3 py-1.5 font-medium text-slate-800 align-top">
                         <div>{item.name}</div>
                         <ItemCalcInfo
                           price={item.costPrice}
@@ -1674,74 +1657,21 @@ export default function NewPurchaseFormPage({
                         />
                       </td>
 
-                      <td className="px-2 py-1.5 border-b border-slate-100">
+                      <td className="px-2 py-1.5 align-top">
                         <input
                           type="text"
                           value={item.hsn || ""}
                           onChange={handleHsnChange(item._id)}
                           placeholder="HSN"
-                          className="w-24 h-8 px-2 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+                          className="w-20 h-8 px-2 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
                         />
                       </td>
 
-                      <td className="px-3 py-1.5 border-b border-slate-100 text-slate-500">
+                      <td className="px-2 py-1.5 text-slate-500 align-top pt-3">
                         {item.unit || "Pcs"}
                       </td>
 
-                      {isBatchEnabled && (
-                        <>
-                          <td className="px-2 py-1.5 border-b border-slate-100">
-                            <BarcodeField
-                              compact
-                              value={item.barcode}
-                              productName={item.name}
-                              onChange={(v, generated) => {
-                                handleUpdateItemField(item._id, "barcode", v);
-                                handleUpdateItemField(
-                                  item._id,
-                                  "barcodeAsBatch",
-                                  Boolean(generated),
-                                );
-                              }}
-                            />
-                          </td>
-                          <td className="px-2 py-1.5 border-b border-slate-100">
-                            <input
-                              type="date"
-                              value={item.mfgDate || ""}
-                              max={today}
-                              onChange={(e) =>
-                                handleUpdateItemField(
-                                  item._id,
-                                  "mfgDate",
-                                  e.target.value,
-                                )
-                              }
-                              className="w-32 h-8 px-1.5 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
-                            />
-                          </td>
-                          <td className="px-2 py-1.5 border-b border-slate-100">
-                            <input
-                              type="date"
-                              value={item.expiryDate || ""}
-                              min={item.mfgDate || undefined}
-                              onChange={(e) =>
-                                handleUpdateItemField(
-                                  item._id,
-                                  "expiryDate",
-                                  e.target.value,
-                                )
-                              }
-                              className="w-32 h-8 px-1.5 text-xs border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
-                            />
-                            <div className="mt-1">
-                              <ExpiryBadge expiryDate={item.expiryDate} />
-                            </div>
-                          </td>
-                        </>
-                      )}
-
-                      <td className="px-2 py-1.5 border-b border-slate-100">
+                      <td className="px-2 py-1.5 align-top">
                         <QtyInput
                           value={item.qty}
                           onCommit={(n) =>
@@ -1750,8 +1680,8 @@ export default function NewPurchaseFormPage({
                         />
                       </td>
 
-                      <td className="px-2 py-1.5 border-b border-slate-100">
-                        <div className="flex items-center gap-1">
+                      <td className="px-2 py-1.5 align-top">
+                        <div className="flex items-center gap-1 justify-end">
                           <input
                             type="text"
                             inputMode="decimal"
@@ -1789,8 +1719,8 @@ export default function NewPurchaseFormPage({
                         </div>
                       </td>
 
-                      <td className="px-2 py-1.5 border-b border-slate-100">
-                        <div className="flex items-center gap-1">
+                      <td className="px-2 py-1.5 align-top">
+                        <div className="flex items-center gap-1 justify-center">
                           <input
                             type="text"
                             inputMode="decimal"
@@ -1830,7 +1760,7 @@ export default function NewPurchaseFormPage({
                         </div>
                       </td>
 
-                      <td className="px-2 py-1.5 border-b border-slate-100">
+                      <td className="px-2 py-1.5 align-top">
                         <input
                           type="text"
                           inputMode="decimal"
@@ -1842,7 +1772,7 @@ export default function NewPurchaseFormPage({
                       </td>
 
                       {isMrpEnabled && (
-                        <td className="px-2 py-1.5 border-b border-slate-100">
+                        <td className="px-2 py-1.5 align-top">
                           <input
                             type="text"
                             inputMode="decimal"
@@ -1854,10 +1784,11 @@ export default function NewPurchaseFormPage({
                         </td>
                       )}
 
-                      <td className="px-3 py-1.5 border-b border-slate-100 text-right font-bold text-blue-600">
+                      <td className="px-3 py-1.5 text-right font-bold text-blue-600 align-top pt-3">
                         ₹{Number(item.total ?? 0).toFixed(2)}
                       </td>
-                      <td className="px-2 py-1.5 border-b border-slate-100 text-center whitespace-nowrap">
+
+                      <td className="px-2 py-1.5 text-center whitespace-nowrap align-top">
                         {isBatchEnabled && (
                           <button
                             onClick={() => onAddBatchLine?.(item._id)}
@@ -1888,9 +1819,89 @@ export default function NewPurchaseFormPage({
                         </button>
                       </td>
                     </tr>
-                  ))}
 
-                  {/* Add-row */}
+                    {/* ── Row 2: batch strip (shudhu batch tracking ON hole) ── */}
+                    {isBatchEnabled && (
+                      <tr>
+                        <td></td>
+                        <td
+                          colSpan={addRowColSpan + 1}
+                          className="px-3 pb-3 pt-1"
+                        >
+                          <div className="flex flex-wrap items-end gap-3 rounded-lg border border-dashed border-indigo-200 bg-indigo-50/40 px-3 py-2">
+                            <span className="flex items-center gap-1 text-[11px] font-semibold uppercase tracking-wide text-indigo-500 self-center">
+                              <Layers className="w-3 h-3" />
+                              Batch
+                            </span>
+
+                            <div className="min-w-[200px]">
+                              <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-0.5">
+                                Barcode
+                              </label>
+                              <BarcodeField
+                                compact
+                                value={item.barcode}
+                                productName={item.name}
+                                onChange={(v, generated) => {
+                                  handleUpdateItemField(item._id, "barcode", v);
+                                  handleUpdateItemField(
+                                    item._id,
+                                    "barcodeAsBatch",
+                                    Boolean(generated),
+                                  );
+                                }}
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-0.5">
+                                Mfg Date
+                              </label>
+                              <input
+                                type="date"
+                                value={item.mfgDate || ""}
+                                max={today}
+                                onChange={(e) =>
+                                  handleUpdateItemField(
+                                    item._id,
+                                    "mfgDate",
+                                    e.target.value,
+                                  )
+                                }
+                                className="w-36 h-8 px-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+                              />
+                            </div>
+
+                            <div>
+                              <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-0.5">
+                                Expiry Date
+                              </label>
+                              <div className="flex items-center gap-2">
+                                <input
+                                  type="date"
+                                  value={item.expiryDate || ""}
+                                  min={item.mfgDate || undefined}
+                                  onChange={(e) =>
+                                    handleUpdateItemField(
+                                      item._id,
+                                      "expiryDate",
+                                      e.target.value,
+                                    )
+                                  }
+                                  className="w-36 h-8 px-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500"
+                                />
+                                <ExpiryBadge expiryDate={item.expiryDate} />
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+                      </tr>
+                    )}
+                  </tbody>
+                ))}
+
+                {/* Add-row */}
+                <tbody>
                   <tr className="bg-blue-50/30">
                     <td className="px-3 py-2.5 text-blue-300 font-medium">
                       {cartItems.length + 1}
