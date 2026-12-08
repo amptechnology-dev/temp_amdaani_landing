@@ -37,11 +37,8 @@ import { format } from "date-fns";
 import { toast } from "sonner";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../utils/api";
-import {
-  BarcodeScanInput,
-  BatchSelect,
-  ExpiryBadge,
-} from "../batch/BatchWidgets";
+import { BarcodeScanInput, ExpiryBadge } from "../batch/BatchWidgets";
+import { formatDate } from "../../utils/batch";
 import useBarcodeScanner from "../../src/hooks/useBarcodeScanner";
 
 import InvoiceSummary from "./InvoiceSummary";
@@ -958,6 +955,79 @@ function CustomerStateSelect({ value, onChange }) {
   );
 }
 
+const batchLabel = (b) =>
+  `${b.batchNo} · Qty ${b.quantity}` +
+  ` · MRP ${Number(b.mrp) > 0 ? `₹${Number(b.mrp).toFixed(2)}` : "-"}` +
+  (b.expiryDate ? ` · Exp ${formatDate(b.expiryDate)}` : "") +
+  (b.isExpired ? " (expired)" : "");
+
+function InvoiceBatchSelect({
+  productId,
+  value,
+  batchNo,
+  autoSelect,
+  onChange,
+}) {
+  const [batches, setBatches] = useState(null); // null = loading
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
+
+  useEffect(() => {
+    let alive = true;
+    setBatches(null);
+    api
+      .get(`/batch/product/${productId}`)
+      .then((res) => alive && setBatches(res?.data || []))
+      .catch(() => alive && setBatches([]));
+    return () => {
+      alive = false;
+    };
+  }, [productId]);
+
+  // ekta-i batch thakle nije theke select hobe
+  useEffect(() => {
+    if (!autoSelect || value || batches?.length !== 1) return;
+    if (!batches[0].isExpired) onChangeRef.current(batches[0]);
+  }, [batches, value, autoSelect]);
+
+  if (!batches)
+    return <span className="text-[11px] text-slate-400">Loading batch…</span>;
+
+  const savedMissing = value && !batches.some((b) => b._id === value);
+
+  if (!batches.length && !value)
+    return <span className="text-[11px] text-slate-400">No batch</span>;
+
+  // ekta-i batch ar seta selected → dropdown dekhabe na
+  if (batches.length === 1 && batches[0]._id === value)
+    return (
+      <span className="text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-md px-2 py-1">
+        {batchLabel(batches[0])}
+      </span>
+    );
+
+  return (
+    <select
+      value={value || ""}
+      onChange={(e) => {
+        const picked = batches.find((b) => b._id === e.target.value);
+        onChange(picked || null);
+      }}
+      className="h-8 max-w-full px-2 text-xs border border-slate-200 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+    >
+      <option value="">Select batch</option>
+      {savedMissing && (
+        <option value={value}>{batchNo || "Saved batch"}</option>
+      )}
+      {batches.map((b) => (
+        <option key={b._id} value={b._id} disabled={b.isExpired}>
+          {batchLabel(b)}
+        </option>
+      ))}
+    </select>
+  );
+}
+
 const emptyCustomerForm = {
   name: "",
   mobile: "",
@@ -1012,7 +1082,9 @@ export default function NewInvoiceFormPage({
   handleSaveAndContinue,
 }) {
   const { storeSettings } = useAuth();
-  const isBatchEnabled = Boolean(storeSettings?.batchTracking);
+  const isBarcodeEnabled = Boolean(storeSettings?.batchTracking);
+  const isBatchEnabled =
+    isBarcodeEnabled || Boolean(storeSettings?.batchNumberTracking);
   const showPurchaseRate = Boolean(storeSettings?.showPurchaseRateInSale);
   const [customerForm, setCustomerForm] = useState(() => ({
     ...emptyCustomerForm,
@@ -1265,7 +1337,7 @@ export default function NewInvoiceFormPage({
 
   useBarcodeScanner(handleScan, {
     enabled:
-      isBatchEnabled &&
+      isBarcodeEnabled &&
       !showAddItemModal &&
       !remarksModalOpen &&
       !showCustomerRequiredModal,
@@ -1678,7 +1750,7 @@ export default function NewInvoiceFormPage({
                 )}
               </span>
               <div className="flex items-center gap-2">
-                {isBatchEnabled && (
+                {isBarcodeEnabled && (
                   <div className="w-56">
                     <BarcodeScanInput onScan={handleScan} />
                   </div>
@@ -1767,9 +1839,11 @@ export default function NewInvoiceFormPage({
                         )}
                         {isBatchEnabled && (
                           <div className="mt-1 flex items-center gap-1.5 flex-wrap">
-                            <BatchSelect
+                            <InvoiceBatchSelect
                               productId={item.product ?? item._id}
                               value={item.batch}
+                              batchNo={item.batchNo}
+                              autoSelect={!isEditMode}
                               onChange={(b) => applyBatchToLine(item._id, b)}
                             />
                             <ExpiryBadge expiryDate={item.expiryDate} />

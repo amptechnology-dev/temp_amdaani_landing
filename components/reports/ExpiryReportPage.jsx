@@ -146,7 +146,7 @@ export default function ExpiryReportPage() {
       <h2 style="text-align:center;margin:0">${storeName}</h2>
       <h3>Expiry Report — ${periodLabel}</h3>
       <p>Batches: ${summary?.totalBatches || 0} | Expired value: ${currency(summary?.expired?.value)} | Expiring value: ${currency(summary?.expiring?.value)}</p>
-      <table><thead><tr><th>#</th><th>Product</th><th>Batch</th><th>Mfg</th><th>Expiry</th><th>Days Left</th><th>Qty</th><th>Cost/Unit</th><th>Stock Value</th></tr></thead>
+      <table><thead><tr><th>#</th><th>Product</th><th>Batch No</th><th>Mfg</th><th>Expiry</th><th>Days Left</th><th>Qty</th><th>Cost/Unit</th><th>Stock Value</th></tr></thead>
       <tbody>${body}</tbody></table>
       <p style="color:#888;font-size:9px">AMDAANI — Generated ${new Date().toLocaleString("en-IN")}</p>
       </body></html>`;
@@ -164,8 +164,8 @@ export default function ExpiryReportPage() {
     try {
       const data = rows.map((r) => ({
         Product: r.productName,
+        "Batch No": r.batchNo || "-",
         Barcode: r.barcode || "-",
-        "Batch No": r.batchNo,
         "Mfg Date": formatDate(r.mfgDate),
         "Expiry Date": formatDate(r.expiryDate),
         "Days Left": r.daysLeft,
@@ -283,7 +283,7 @@ export default function ExpiryReportPage() {
             <input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Product, batch or barcode…"
+              placeholder="Product, batch no or barcode…"
               className="w-full h-9 pl-8 pr-2 rounded-lg border border-slate-200 text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
             />
           </div>
@@ -357,7 +357,7 @@ export default function ExpiryReportPage() {
                     <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide border-b border-slate-200">
                       <th className="text-left font-semibold px-4 py-2.5 w-10">#</th>
                       <th className="text-left font-semibold px-4 py-2.5">Product</th>
-                      <th className="text-left font-semibold px-4 py-2.5">Batch</th>
+                      <th className="text-left font-semibold px-4 py-2.5">Batch No</th>
                       <th className="text-left font-semibold px-4 py-2.5">Mfg</th>
                       <th className="text-left font-semibold px-4 py-2.5">Expiry</th>
                       <th className="text-center font-semibold px-4 py-2.5">Status</th>

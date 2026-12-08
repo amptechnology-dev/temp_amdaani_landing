@@ -30,14 +30,16 @@ const REMOVE_REASONS = [
 const NEW_BATCH = "__new__";
 
 const batchOptionLabel = (b) =>
-  `Qty ${b.quantity}` +
+  `${b.batchNo || "-"} · Qty ${b.quantity}` +
   (b.expiryDate ? ` · Exp ${formatDate(b.expiryDate)}` : " · No expiry") +
   (b.createdAt ? ` · Added ${formatDate(b.createdAt)}` : "") +
   (b.isExpired ? " (expired)" : "");
 
 export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
   const { storeSettings } = useAuth();
-  const isBatchEnabled = Boolean(storeSettings?.batchTracking);
+  const isBarcodeEnabled = Boolean(storeSettings?.batchTracking);
+  const isBatchEnabled =
+    isBarcodeEnabled || Boolean(storeSettings?.batchNumberTracking);
 
   const [actionType, setActionType] = useState("add");
   const [date, setDate] = useState(todayStr());
@@ -295,7 +297,7 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
             )}
           </div>
 
-          {/* Batch (only when Barcode / Expiry tracking is ON) */}
+          {/* Batch (Barcode mode ba Batch mode ON hole) */}
           {isBatchEnabled && (
             <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-3 space-y-3">
               <div className="flex items-center gap-2 text-slate-700 font-semibold text-[13px]">
@@ -349,19 +351,21 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
 
               {actionType === "add" && batchChoice === NEW_BATCH && (
                 <div className="space-y-3">
-                  <div>
-                    <label className="text-[12.5px] font-semibold text-slate-600 mb-1.5 block">
-                      Barcode
-                    </label>
-                    <BarcodeField
-                      value={barcode}
-                      productName={item.name}
-                      onChange={(v, generated) => {
-                        setBarcode(v);
-                        setBarcodeGenerated(Boolean(generated));
-                      }}
-                    />
-                  </div>
+                  {isBarcodeEnabled && (
+                    <div>
+                      <label className="text-[12.5px] font-semibold text-slate-600 mb-1.5 block">
+                        Barcode
+                      </label>
+                      <BarcodeField
+                        value={barcode}
+                        productName={item.name}
+                        onChange={(v, generated) => {
+                          setBarcode(v);
+                          setBarcodeGenerated(Boolean(generated));
+                        }}
+                      />
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label className="text-[12.5px] font-semibold text-slate-600 mb-1.5 block">
@@ -395,6 +399,9 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
                       {errors.expiryDate}
                     </p>
                   )}
+                  <p className="text-[11px] text-slate-400">
+                    Batch number will be generated automatically.
+                  </p>
                 </div>
               )}
             </div>

@@ -153,7 +153,7 @@ export default function BatchStockReportPage() {
           .map(
             (b) => `<tr>
           <td style="${td}"></td>
-          <td style="${td}">${safe(b.barcode)}</td>
+          <td style="${td}">${safe(b.batchNo)}</td>
           <td style="${td}">${formatDate(b.mfgDate)}</td>
           <td style="${td}">${formatDate(b.expiryDate)}</td>
           <td style="${td}">${SEVERITY[b.severity]?.label || "-"}${b.daysLeft !== null ? ` (${daysText(b.daysLeft)})` : ""}</td>
@@ -181,7 +181,7 @@ export default function BatchStockReportPage() {
       <h3>Batch Wise Stock Report — ${periodLabel}</h3>
       <p>Items: ${summary?.totalProducts || 0} | Batches: ${summary?.totalBatches || 0} | Total Qty: ${fmt(summary?.totalQty)} | Stock Value: ${fmt(summary?.totalValue)}</p>
       <table><thead><tr style="background:#f5f5f5;">
-        <th style="${th}text-align:left;">#</th><th style="${th}text-align:left;">Barcode</th>
+        <th style="${th}text-align:left;">#</th><th style="${th}text-align:left;">Batch No</th>
         <th style="${th}text-align:left;">Mfg</th><th style="${th}text-align:left;">Expiry</th>
         <th style="${th}text-align:left;">Status</th><th style="${th}text-align:left;">Added On</th>
         <th style="${th}text-align:right;">Cost/Unit</th><th style="${th}text-align:right;">Qty</th>
@@ -213,7 +213,7 @@ export default function BatchStockReportPage() {
             Item: p.productName,
             Unit: p.unit || "-",
             "Item Barcode": p.barcode || "-",
-            "Batch Barcode": b.barcode || "-",
+            "Batch No": b.batchNo || "-",
             "Mfg Date": formatDate(b.mfgDate),
             "Expiry Date": formatDate(b.expiryDate),
             "Days Left": b.daysLeft ?? "-",
@@ -229,7 +229,7 @@ export default function BatchStockReportPage() {
             Item: p.productName,
             Unit: p.unit || "-",
             "Item Barcode": p.barcode || "-",
-            "Batch Barcode": "Not in any batch",
+            "Batch No": "Not in any batch",
             "Mfg Date": "-",
             "Expiry Date": "-",
             "Days Left": "-",
@@ -320,7 +320,7 @@ export default function BatchStockReportPage() {
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Product or barcode…"
+              placeholder="Product, batch no or barcode…"
               className="w-full h-9 pl-8 pr-8 rounded-lg border border-slate-200 text-[13px] focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-500"
             />
             {search && (
@@ -455,7 +455,7 @@ export default function BatchStockReportPage() {
                         #
                       </th>
                       <th className="text-left font-semibold px-4 py-3">
-                        Barcode
+                        Batch No
                       </th>
                       <th className="text-left font-semibold px-4 py-3">
                         Mfg Date
@@ -520,11 +520,7 @@ export default function BatchStockReportPage() {
                             >
                               <td className="px-4 py-2.5"></td>
                               <td className="px-4 py-2.5 text-slate-700 pl-8">
-                                {b.barcode ? (
-                                  b.barcode
-                                ) : (
-                                  <span className="text-slate-300">—</span>
-                                )}
+                                {safe(b.batchNo)}
                                 {b.isOpening && (
                                   <span className="ml-1.5 text-[10px] font-semibold text-slate-500 bg-slate-100 rounded px-1.5 py-0.5">
                                     Opening

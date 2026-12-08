@@ -29,7 +29,9 @@ function determineGstType(storeGst, vendorGst, storeState, vendorState) {
 export default function PurchaseFlow() {
   const { isMrpEnabled, canCreatePurchases, canEditPurchases, storeSettings } =
     useAuth();
-  const isBatchEnabled = Boolean(storeSettings?.batchTracking);
+  const isBarcodeEnabled = Boolean(storeSettings?.batchTracking);
+  const isBatchEnabled =
+    isBarcodeEnabled || Boolean(storeSettings?.batchNumberTracking);
   const [step, setStep] = useState("list");
   const [purchaseRefreshKey, setPurchaseRefreshKey] = useState(0);
 
@@ -348,6 +350,7 @@ export default function PurchaseFlow() {
           qty: originalQty,
           previousQty: originalQty,
           // ✅ batch fields
+          batchNo: item.batchNo || "",
           mfgDate: toDateInput(item.mfgDate),
           expiryDate: toDateInput(item.expiryDate),
           barcode: item.barcode || "",
@@ -460,7 +463,7 @@ export default function PurchaseFlow() {
         qty: 1,
         previousQty: 0,
         batchNo: "",
-        barcodeAsBatch: false, 
+        barcodeAsBatch: false,
         mfgDate: "",
         expiryDate: "",
       };
@@ -545,7 +548,7 @@ export default function PurchaseFlow() {
           );
           return null;
         }
-        if (exp && exp < today) {
+        if (!isEditMode && exp && exp < today) {
           toast.error(`${it.name}: expiry date is already in the past`);
           return null;
         }
@@ -740,6 +743,7 @@ export default function PurchaseFlow() {
       remarks={remarks}
       setRemarks={setRemarks}
       isBatchEnabled={isBatchEnabled}
+      isBarcodeEnabled={isBarcodeEnabled}
       onAddBatchLine={addBatchLine}
     />
   );

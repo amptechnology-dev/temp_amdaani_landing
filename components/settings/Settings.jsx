@@ -15,6 +15,7 @@ import {
   Settings as SettingsIcon,
   IndianRupee,
   ScanBarcode,
+  Layers
 } from "lucide-react";
 import { useAuth, permissions } from "../../context/AuthContext";
 import api from "../../utils/api";
@@ -175,6 +176,11 @@ export default function Settings() {
     authState?.user?.store?.settings?.batchTracking,
   );
 
+  const [batchNoLoading, setBatchNoLoading] = useState(false);
+  const isBatchNumberEnabled = Boolean(
+    authState?.user?.store?.settings?.batchNumberTracking,
+  );
+
   // ── Toast ──
   const [toast, setToast] = useState(null);
   const showToast = (type, text) => {
@@ -236,13 +242,39 @@ export default function Settings() {
   const handleBatchToggle = async () => {
     const turningOn = !isBatchEnabled;
     await updateStoreSettings(
-      { batchTracking: turningOn },
-      `Batch, barcode & expiry tracking ${turningOn ? "enabled" : "disabled"}`,
+      {
+        batchTracking: turningOn,
+        ...(turningOn ? { batchNumberTracking: false } : {}),
+      },
+      `Barcode, batch & expiry tracking ${turningOn ? "enabled" : "disabled"}`,
       setBatchLoading,
     );
     if (turningOn) {
       try {
-        // existing stock → OPENING batch (so sales can pick a batch for old stock too)
+        const r = await api.post("/batch/bootstrap");
+        if (r?.data?.created > 0)
+          showToast(
+            "success",
+            `${r.data.created} items' stock moved to opening batch`,
+          );
+      } catch {
+        /* silent */
+      }
+    }
+  };
+
+  const handleBatchNumberToggle = async () => {
+    const turningOn = !isBatchNumberEnabled;
+    await updateStoreSettings(
+      {
+        batchNumberTracking: turningOn,
+        ...(turningOn ? { batchTracking: false } : {}),
+      },
+      `Batch number tracking ${turningOn ? "enabled" : "disabled"}`,
+      setBatchNoLoading,
+    );
+    if (turningOn) {
+      try {
         const r = await api.post("/batch/bootstrap");
         if (r?.data?.created > 0)
           showToast(
@@ -463,7 +495,7 @@ export default function Settings() {
                     />
                   }
                 />
-                                <SettingsRow
+                <SettingsRow
                   icon={ScanBarcode}
                   title="Barcode, Batch & Expiry"
                   description="Barcode scan, batch number, mfg/expiry date and Expiry Report"
@@ -472,6 +504,18 @@ export default function Settings() {
                       checked={isBatchEnabled}
                       onChange={handleBatchToggle}
                       loading={batchLoading}
+                    />
+                  }
+                />
+                <SettingsRow
+                  icon={Layers}
+                  title="Batch Number"
+                  description="Auto batch number with optional mfg/expiry date (no barcode)"
+                  right={
+                    <Switch
+                      checked={isBatchNumberEnabled}
+                      onChange={handleBatchNumberToggle}
+                      loading={batchNoLoading}
                     />
                   }
                 />

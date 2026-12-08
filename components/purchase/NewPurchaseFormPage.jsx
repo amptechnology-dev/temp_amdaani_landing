@@ -907,6 +907,7 @@ export default function NewPurchaseFormPage({
   isMrpEnabled = false,
   onRefreshProducts,
   isBatchEnabled = false,
+  isBarcodeEnabled = false,
   onAddBatchLine,
 }) {
   const [vendorForm, setVendorForm] = useState(() => ({
@@ -970,7 +971,7 @@ export default function NewPurchaseFormPage({
   };
 
   useBarcodeScanner(handleScan, {
-    enabled: isBatchEnabled && !showAddItemModal && !remarksModalOpen,
+    enabled: isBarcodeEnabled && !showAddItemModal && !remarksModalOpen,
   });
 
   const today = format(new Date(), "yyyy-MM-dd");
@@ -1568,7 +1569,7 @@ export default function NewPurchaseFormPage({
                 )}
               </span>
               <div className="flex items-center gap-2">
-                {isBatchEnabled && (
+                {isBarcodeEnabled && (
                   <div className="w-56">
                     <BarcodeScanInput onScan={handleScan} />
                   </div>
@@ -1841,23 +1842,46 @@ export default function NewPurchaseFormPage({
                               Batch
                             </span>
 
-                            <div className="min-w-[200px]">
+                            {isBarcodeEnabled && (
+                              <div className="min-w-[200px]">
+                                <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-0.5">
+                                  Barcode
+                                </label>
+                                <BarcodeField
+                                  compact
+                                  value={item.barcode}
+                                  productName={item.name}
+                                  onChange={(v, generated) => {
+                                    handleUpdateItemField(
+                                      item._id,
+                                      "barcode",
+                                      v,
+                                    );
+                                    handleUpdateItemField(
+                                      item._id,
+                                      "barcodeAsBatch",
+                                      Boolean(generated),
+                                    );
+                                  }}
+                                />
+                              </div>
+                            )}
+
+                            <div>
                               <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-0.5">
-                                Barcode
+                                Batch No
                               </label>
-                              <BarcodeField
-                                compact
-                                value={item.barcode}
-                                productName={item.name}
-                                onChange={(v, generated) => {
-                                  handleUpdateItemField(item._id, "barcode", v);
-                                  handleUpdateItemField(
-                                    item._id,
-                                    "barcodeAsBatch",
-                                    Boolean(generated),
-                                  );
-                                }}
-                              />
+                              <div className="h-8 flex items-center">
+                                {item.batchNo ? (
+                                  <span className="text-xs font-semibold text-slate-700 bg-slate-100 rounded px-2 py-1">
+                                    {item.batchNo}
+                                  </span>
+                                ) : (
+                                  <span className="text-[11px] text-slate-400">
+                                    Auto on save
+                                  </span>
+                                )}
+                              </div>
                             </div>
 
                             <div>

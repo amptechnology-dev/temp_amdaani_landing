@@ -222,8 +222,8 @@ export function BatchSelect({ productId, value, onChange }) {
       <option value="">Select batch</option>
       {batches.map((b) => (
         <option key={b._id} value={b._id} disabled={b.isExpired}>
-          Qty {b.quantity}
-          {b.expiryDate ? ` · Exp ${formatDate(b.expiryDate)}` : " · No expiry"}
+          {b.batchNo} · Qty {b.quantity}
+          {b.expiryDate ? ` · Exp ${formatDate(b.expiryDate)}` : ""}
           {b.isExpired ? " (expired)" : ""}
         </option>
       ))}

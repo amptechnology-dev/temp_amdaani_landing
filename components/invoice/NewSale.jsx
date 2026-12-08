@@ -96,7 +96,9 @@ function determineGstType(storeGst, customerGst, storeState, customerState) {
 // -------------------------------
 export default function SalesFlow() {
   const { isMrpEnabled, storeSettings } = useAuth();
-  const isBatchEnabled = Boolean(storeSettings?.batchTracking);
+  const isBatchEnabled =
+    Boolean(storeSettings?.batchTracking) ||
+    Boolean(storeSettings?.batchNumberTracking);
   const router = useRouter();
   const searchParams = useSearchParams();
 
@@ -785,7 +787,7 @@ export default function SalesFlow() {
         (i) => i.expiryDate && daysUntil(i.expiryDate) < 0,
       );
       if (expired) {
-        toast.error(`${expired.name}: batch ${expired.batchNo} is expired`);
+        toast.error(`${expired.name}: batch ${expired.batchNo} has expired`);
         return null;
       }
       const over = invoiceCalculations.computedItems.find(

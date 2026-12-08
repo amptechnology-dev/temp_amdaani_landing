@@ -1311,7 +1311,9 @@ export default function AddItemFormModal({
 }) {
   const isEditMode = Boolean(editItem);
   const { isMrpEnabled, storeSettings } = useAuth();
-  const isBatchEnabled = Boolean(storeSettings?.batchTracking);
+  const isBarcodeEnabled = Boolean(storeSettings?.batchTracking);
+  const isBatchEnabled =
+    isBarcodeEnabled || Boolean(storeSettings?.batchNumberTracking);
 
   const validationSchema = useMemo(
     () => getValidationSchema(isMrpEnabled),
@@ -1655,13 +1657,14 @@ export default function AddItemFormModal({
         purchaseDiscount: purchaseDiscountValue,
         purchaseDiscountType: values.purchaseDiscountType,
         purchaseDiscountPercentage,
-        // Batch No কোথাও যায় না। Backend নিজে বানায়:
-        //  - barcodeGenerated = true  → barcode-ই batch no
-        //  - barcodeGenerated = false → backend auto-generate করে (hidden)
-        ...(isBatchEnabled
+        ...(isBarcodeEnabled
           ? {
               barcode: values.barcode?.trim() || "",
               barcodeGenerated: Boolean(values.barcodeGenerated),
+            }
+          : {}),
+        ...(isBatchEnabled
+          ? {
               mfgDate: values.mfgDate || null,
               expiryDate: values.expiryDate || null,
             }
@@ -1837,29 +1840,42 @@ export default function AddItemFormModal({
                     />
                   </div>
 
-                  {/* ---- Barcode & Expiry (Batch No নেই, backend hidden রাখে) ---- */}
                   {isBatchEnabled && (
                     <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 space-y-2">
                       <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm">
                         <ScanBarcode className="w-3.5 h-3.5 text-blue-600" />
-                        Barcode & Expiry
+                        {isBarcodeEnabled
+                          ? "Barcode, Batch & Expiry"
+                          : "Batch & Expiry (optional)"}
                       </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                        <div>
-                          <Label>Barcode</Label>
-                          <BarcodeField
-                            value={values.barcode}
-                            productName={values.itemName}
-                            onChange={(v, generated) => {
-                              setFieldValue("barcode", v);
-                              // 🪄 দিয়ে বানালে true, নিজে type/scan করলে false
-                              setFieldValue(
-                                "barcodeGenerated",
-                                Boolean(generated),
-                              );
-                            }}
-                          />
-                        </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                        {isBarcodeEnabled && (
+                          <div>
+                            <Label>Barcode</Label>
+                            <BarcodeField
+                              value={values.barcode}
+                              productName={values.itemName}
+                              onChange={(v, generated) => {
+                                setFieldValue("barcode", v);
+                                setFieldValue(
+                                  "barcodeGenerated",
+                                  Boolean(generated),
+                                );
+                              }}
+                            />
+                          </div>
+                        )}
+                        {isEditMode && activeItem?.openingBatch?.batchNo && (
+                          <div>
+                            <Label>Batch No</Label>
+                            <Input
+                              value={activeItem.openingBatch.batchNo}
+                              readOnly
+                              disabled
+                              className="mt-0.5 h-9 bg-slate-100"
+                            />
+                          </div>
+                        )}
                         <div>
                           <Label>Manufacture Date</Label>
                           <Input
@@ -1882,6 +1898,11 @@ export default function AddItemFormModal({
                           />
                         </div>
                       </div>
+                      <p className="text-[11px] text-slate-400">
+                        Batch number is auto-generated only when Opening Stock
+                        is greater than 0. Otherwise it is created on the
+                        Purchase screen.
+                      </p>
                     </div>
                   )}
 

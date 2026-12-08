@@ -71,7 +71,9 @@ export function AppSidebar({ ...props }) {
     storeSettings,
   } = useAuth();
 
-  const isBatchEnabled = Boolean(storeSettings?.batchTracking);
+    const isBatchEnabled =
+    Boolean(storeSettings?.batchTracking) ||
+    Boolean(storeSettings?.batchNumberTracking);
 
   const flags = {
     isStockEnabled,
