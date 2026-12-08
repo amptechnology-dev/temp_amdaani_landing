@@ -18,7 +18,7 @@ export default function PaymentFailurePage() {
       <h1 className="text-2xl font-bold text-slate-800">Payment Failed</h1>
       {amount && <p className="text-slate-500">Amount: ₹{amount}</p>}
       <p className="text-sm text-slate-400">Please try again or contact support.</p>
-      <Button className="mt-4" onClick={() => router.push("/dashboard/pricing")}>
+      <Button className="mt-4" onClick={() => window.location.replace("/dashboard/pricing")}>
         Try Again
       </Button>
     </div>

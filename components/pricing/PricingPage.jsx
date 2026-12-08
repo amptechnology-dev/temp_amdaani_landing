@@ -124,10 +124,12 @@ export default function PricingPage() {
   const handleFreePlan = async () => {
     try {
       const res = await api.post("/subscription/get-free");
-      if (res.success) {
-        toast.success(res.message || "Free plan activated!");
-        fetchData();
+      if (!res.success) {
+        toast.error(res.message || "Failed to activate free plan");
+        return;
       }
+      toast.success(res.message || "Free plan activated!");
+      setTimeout(() => window.location.reload(), 1200);
     } catch (error) {
       toast.error("Failed to activate free plan");
     }
@@ -146,7 +148,10 @@ export default function PricingPage() {
       if (plan.planType !== activeTab) return false;
       if (plan.name === "Free") {
         if (hasActivePaidPlan) return false;
-        if (lastSubscription?.planName?.toLowerCase() !== "free" && lastSubscription)
+        if (
+          lastSubscription?.planName?.toLowerCase() !== "free" &&
+          lastSubscription
+        )
           return false;
       }
       return true;
@@ -192,7 +197,9 @@ export default function PricingPage() {
           className="flex items-center justify-between flex-wrap gap-3"
         >
           <div>
-            <h1 className={`text-2xl md:text-[26px] font-bold ${currentTheme.text}`}>
+            <h1
+              className={`text-2xl md:text-[26px] font-bold ${currentTheme.text}`}
+            >
               Choose Your Plan
             </h1>
             <p className={`mt-1 text-sm ${currentTheme.textSecondary}`}>
@@ -239,7 +246,8 @@ export default function PricingPage() {
             <CardContent className="p-4 flex items-center justify-between flex-wrap gap-3">
               <div className="flex items-center gap-3">
                 <h3 className="font-bold text-slate-800">
-                  {upcomingSubscription.plan?.name || upcomingSubscription.planName}
+                  {upcomingSubscription.plan?.name ||
+                    upcomingSubscription.planName}
                 </h3>
                 <Badge className="bg-blue-600">
                   <Clock className="w-3 h-3 mr-1" />
@@ -248,11 +256,17 @@ export default function PricingPage() {
                 <span className="text-xs text-slate-500">
                   Starts{" "}
                   {upcomingSubscription.startDate
-                    ? format(new Date(upcomingSubscription.startDate), "dd MMM yyyy")
+                    ? format(
+                        new Date(upcomingSubscription.startDate),
+                        "dd MMM yyyy",
+                      )
                     : "-"}{" "}
                   · Ends{" "}
                   {upcomingSubscription.endDate
-                    ? format(new Date(upcomingSubscription.endDate), "dd MMM yyyy")
+                    ? format(
+                        new Date(upcomingSubscription.endDate),
+                        "dd MMM yyyy",
+                      )
                     : "-"}
                 </span>
               </div>
@@ -280,16 +294,22 @@ export default function PricingPage() {
           <Card className="rounded-2xl border-slate-200">
             <CardContent className="p-10 text-center">
               <p className="font-bold text-slate-800 mb-2">
-                No {activeTab === "regular" ? "subscription" : "top-up"} plans available
+                No {activeTab === "regular" ? "subscription" : "top-up"} plans
+                available
               </p>
-              <p className="text-sm text-slate-400">Check back later for new offerings.</p>
+              <p className="text-sm text-slate-400">
+                Check back later for new offerings.
+              </p>
             </CardContent>
           </Card>
         ) : activeTab === "topup" ? (
           /* ── Top-up plans: compact grid ── */
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {topupPlans.map((plan) => (
-              <Card key={plan._id} className="rounded-2xl border-slate-200 hover:border-blue-300 transition-colors">
+              <Card
+                key={plan._id}
+                className="rounded-2xl border-slate-200 hover:border-blue-300 transition-colors"
+              >
                 <CardContent className="p-5 flex flex-col h-full">
                   <div className="w-10 h-10 rounded-lg bg-blue-50 flex items-center justify-center mb-3">
                     <Gift className="w-5 h-5 text-blue-600" />
@@ -344,8 +364,8 @@ export default function PricingPage() {
                     isCurrentPlan
                       ? "border-2 border-blue-600 bg-blue-50/50"
                       : isPremium
-                      ? "border-2 border-blue-200 shadow-md"
-                      : "border-slate-200"
+                        ? "border-2 border-blue-200 shadow-md"
+                        : "border-slate-200"
                   }`}
                 >
                   {isPremium && !isCurrentPlan && (
@@ -356,7 +376,9 @@ export default function PricingPage() {
                   )}
                   <CardContent className="p-6 flex flex-col flex-1">
                     <div className="flex items-center justify-between mb-1">
-                      <h3 className="text-lg font-bold text-slate-800">{plan.name}</h3>
+                      <h3 className="text-lg font-bold text-slate-800">
+                        {plan.name}
+                      </h3>
                       {isCurrentPlan && (
                         <Badge className="bg-blue-600">
                           <Check className="w-3 h-3 mr-1" />
@@ -386,7 +408,9 @@ export default function PricingPage() {
                               /{plan.durationDays} days
                             </span>
                           )}
-                          <p className="text-[10px] text-slate-400 mt-1">Excluding GST</p>
+                          <p className="text-[10px] text-slate-400 mt-1">
+                            Excluding GST
+                          </p>
                         </div>
                         {isCurrentPlan && daysLeft !== null && (
                           <span className="text-[12.5px] font-semibold text-slate-600 shrink-0">
@@ -405,42 +429,53 @@ export default function PricingPage() {
                           <BarChart3 className="w-4 h-4 text-slate-500 shrink-0" />
                           <div>
                             <p className="text-[13px] font-medium text-slate-700">
-                              {isCurrentPlan && currentSubscription?.usageLimits?.unlimited
+                              {isCurrentPlan &&
+                              currentSubscription?.usageLimits?.unlimited
                                 ? "Unlimited invoices"
                                 : isCurrentPlan &&
-                                  currentSubscription?.usageLimits?.invoices !== undefined
-                                ? `${currentSubscription.usageLimits.invoices} invoices`
-                                : plan.usageLimits.unlimited
-                                ? "Unlimited invoices"
-                                : `${plan.usageLimits.invoices} invoices`}
+                                    currentSubscription?.usageLimits
+                                      ?.invoices !== undefined
+                                  ? `${currentSubscription.usageLimits.invoices} invoices`
+                                  : plan.usageLimits.unlimited
+                                    ? "Unlimited invoices"
+                                    : `${plan.usageLimits.invoices} invoices`}
                             </p>
-                            {isCurrentPlan && currentSubscription?.topUps?.length > 0 && (
-                              <p className="text-[11px] text-slate-500 mt-0.5">
-                                <Gift className="w-3 h-3 inline mr-1 text-blue-500" />
-                                Top-up: +
-                                {currentSubscription.topUps.reduce(
-                                  (sum, t) => sum + t.usageLimits.invoices,
-                                  0,
-                                )}{" "}
-                                invoices
-                              </p>
-                            )}
+                            {isCurrentPlan &&
+                              currentSubscription?.topUps?.length > 0 && (
+                                <p className="text-[11px] text-slate-500 mt-0.5">
+                                  <Gift className="w-3 h-3 inline mr-1 text-blue-500" />
+                                  Top-up: +
+                                  {currentSubscription.topUps.reduce(
+                                    (sum, t) => sum + t.usageLimits.invoices,
+                                    0,
+                                  )}{" "}
+                                  invoices
+                                </p>
+                              )}
                           </div>
                         </div>
-                        {isCurrentPlan && plan.usageLimits.unlimited !== true && (
-                          <Badge variant="outline" className="bg-white shrink-0">
-                            {(currentSubscription?.usageLimits?.invoices ||
-                              plan.usageLimits.invoices) - (usage?.invoicesUsed || 0)}{" "}
-                            left
-                          </Badge>
-                        )}
+                        {isCurrentPlan &&
+                          plan.usageLimits.unlimited !== true && (
+                            <Badge
+                              variant="outline"
+                              className="bg-white shrink-0"
+                            >
+                              {(currentSubscription?.usageLimits?.invoices ||
+                                plan.usageLimits.invoices) -
+                                (usage?.invoicesUsed || 0)}{" "}
+                              left
+                            </Badge>
+                          )}
                       </div>
                     )}
 
                     {/* Plan access (kon feature pabe) */}
                     <div className="mb-4 space-y-1.5">
                       {ACCESS_ROWS.map(([k, label]) => (
-                        <div key={k} className="flex items-center gap-2 text-[13px]">
+                        <div
+                          key={k}
+                          className="flex items-center gap-2 text-[13px]"
+                        >
                           {plan.enabledFeatures?.[k] ? (
                             <Check className="w-4 h-4 text-blue-600" />
                           ) : (
@@ -493,7 +528,9 @@ export default function PricingPage() {
                                   {feature.name}
                                 </p>
                                 {feature.note && (
-                                  <p className="text-[11px] text-slate-400">{feature.note}</p>
+                                  <p className="text-[11px] text-slate-400">
+                                    {feature.note}
+                                  </p>
                                 )}
                               </div>
                             </div>
@@ -510,7 +547,10 @@ export default function PricingPage() {
                           Your Current Plan
                         </div>
                       ) : plan.name === "Free" ? (
-                        <Button className="w-full" onClick={() => handleFreePlan()}>
+                        <Button
+                          className="w-full"
+                          onClick={() => handleFreePlan()}
+                        >
                           Activate Free Plan
                         </Button>
                       ) : (
