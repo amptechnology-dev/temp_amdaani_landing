@@ -65,6 +65,7 @@ import {
   isValidBatchNo,
   BATCH_NO_FORMAT_MSG,
 } from "../../utils/batch";
+import { showApiError } from "../../utils/apiError";
 
 const UNITS = [
   { name: "Piece", symbol: "pcs" },
@@ -1726,10 +1727,7 @@ export default function AddItemFormModal({
       onOpenChange(false);
       onItemCreated?.(savedItem);
     } catch (err) {
-      const message =
-        err?.response?.data?.message ||
-        "Failed to save item. Please try again.";
-      toast.error(message);
+      showApiError(toast, err, "Failed to save item. Please try again.");
     } finally {
       setSubmitting(false);
     }

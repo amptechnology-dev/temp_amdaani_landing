@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useRouter } from "next/navigation";
 import { format } from "date-fns";
 import { toast } from "sonner";
@@ -18,9 +18,12 @@ import {
   FileText,
   CheckCircle2,
   User,
+  Printer,
 } from "lucide-react";
 
 import api from "../../utils/api";
+import { useAuth } from "../../context/AuthContext";
+import { generateRunningSheetHTML } from "../../utils/runningSheetTemplate";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -40,21 +43,38 @@ import {
 } from "@/components/ui/dialog";
 
 // ── constants ───────────────────────────────────────────────────────────
-export const ORDER_STATUS = ["order_taken", "approved", "invoiced", "delivered"];
+export const ORDER_STATUS = [
+  "order_taken",
+  "approved",
+  "invoiced",
+  "partially_delivered",
+  "delivered",
+];
 
 const STATUS_META = {
   order_taken: { label: "Order Taken", cls: "bg-amber-500 text-white" },
   approved: { label: "Approved", cls: "bg-blue-600 text-white" },
   invoiced: { label: "Invoiced", cls: "bg-purple-600 text-white" },
+  partially_delivered: {
+    label: "Partially Delivered",
+    cls: "bg-orange-500 text-white",
+  },
   delivered: { label: "Delivered", cls: "bg-green-600 text-white" },
 };
 
 const EDITABLE_STATUS = ["order_taken", "approved"];
 const INVOICEABLE_STATUS = ["approved"];
+const DELIVERABLE_STATUS = ["invoiced", "partially_delivered"];
+const SHOW_QTY_STATUS = ["invoiced", "partially_delivered", "delivered"];
 
 // ── helpers ─────────────────────────────────────────────────────────────
 const currency = (v) => `₹${Number(v || 0).toFixed(2)}`;
 const safe = (v) => (v === undefined || v === null || v === "" ? "-" : String(v));
+const num = (v) => Number(v || 0);
+const fmtQty = (n) =>
+  Number(n || 0)
+    .toFixed(3)
+    .replace(/\.?0+$/, "");
 
 const fmtDate = (d) => {
   if (!d) return "-";
@@ -82,13 +102,22 @@ const getDeliveryDate = (o) => o?.actualDeliveryDate || o?.deliveryDate;
 const getItemName = (it) =>
   it?.name || (typeof it?.product === "object" ? it?.product?.name : "") || "-";
 
-const getItemProductPrice = (it) => Number(it?.productPrice ?? it?.sellingPrice ?? 0);
+const getItemProductPrice = (it) => num(it?.productPrice ?? it?.sellingPrice);
+
+const productIdOf = (it) =>
+  String(typeof it?.product === "object" ? it?.product?._id : it?.product);
+
+const itemPending = (it) =>
+  Math.max(0, Math.round((num(it?.invoicedQty) - num(it?.deliveredQty)) * 1000) / 1000);
+
+const sumItems = (o, field) =>
+  (o?.items || []).reduce((s, it) => s + num(it?.[field]), 0);
 
 const getOrderTotal = (o) => {
   const direct = o?.grandTotal ?? o?.totalAmount ?? o?.total;
   if (direct !== undefined && direct !== null) return Number(direct);
   return (o?.items || []).reduce(
-    (s, it) => s + Number(it.sellingPrice || 0) * Number(it.quantity || 0),
+    (s, it) => s + num(it.sellingPrice) * num(it.quantity),
     0,
   );
 };
@@ -98,162 +127,268 @@ function StatusBadge({ status }) {
   return <Badge className={`text-[11px] ${meta.cls}`}>{meta.label}</Badge>;
 }
 
-const STATUS_FILTERS = ORDER_STATUS.map((s) => ({
-  key: s,
-  label: STATUS_META[s].label,
-}));
+const STATUS_FILTERS = [
+  { key: "pending_delivery", label: "Pending Delivery" },
+  ...ORDER_STATUS.map((s) => ({ key: s, label: STATUS_META[s].label })),
+];
 
 const inputCls =
   "w-full h-9 px-3 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 bg-white";
 
-// ── Deliver dialog (Delivered By + Phone required, baki optional) ───────
-function DeliverDialog({ open, onClose, order, saving, onSubmit }) {
+// ── Delivery dialog (one or many orders, per item quantity) ─────────────
+function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
   const [form, setForm] = useState({
     deliveredBy: "",
     deliveredByPhone: "",
+    lorryNumber: "",
     challanNo: "",
     challanDate: "",
-    lorryNumber: "",
-    deliveryAddress: "",
   });
+  const [qty, setQty] = useState({});
 
   useEffect(() => {
-    if (!open || !order) return;
+    if (!open) return;
     setForm({
       deliveredBy: "",
       deliveredByPhone: "",
+      lorryNumber: "",
       challanNo: "",
       challanDate: toInputDate(new Date()),
-      lorryNumber: "",
-      deliveryAddress: order.deliveryAddress || order.customerAddress || "",
     });
-  }, [open, order]);
-
-  if (!order) return null;
+    const initial = {};
+    orders.forEach((o) =>
+      (o.items || []).forEach((it) => {
+        const p = itemPending(it);
+        if (p > 0) initial[`${o._id}:${productIdOf(it)}`] = String(p);
+      }),
+    );
+    setQty(initial);
+  }, [open, orders]);
 
   const setField = (k) => (e) => setForm((p) => ({ ...p, [k]: e.target.value }));
 
+  const changeQty = (key, raw) => {
+    let v = raw.replace(/[^\d.]/g, "");
+    const parts = v.split(".");
+    if (parts.length > 2) v = parts[0] + "." + parts.slice(1).join("");
+    setQty((p) => ({ ...p, [key]: v }));
+  };
+
+  const clampQty = (key, pending) =>
+    setQty((p) => {
+      const n = parseFloat(p[key]);
+      const v = isNaN(n) ? 0 : Math.min(Math.max(n, 0), pending);
+      return { ...p, [key]: String(v) };
+    });
+
+  const totalQty = Object.values(qty).reduce((s, v) => s + (parseFloat(v) || 0), 0);
+
   const submit = () => {
     if (!form.deliveredBy.trim()) return toast.error("Delivered By is required");
-    if (!form.deliveredByPhone.trim()) return toast.error("Phone number is required");
     if (!/^\d{10}$/.test(form.deliveredByPhone.trim()))
       return toast.error("Enter a valid 10 digit phone number");
 
+    const entries = [];
+    for (const o of orders) {
+      const items = [];
+      for (const it of o.items || []) {
+        const q = parseFloat(qty[`${o._id}:${productIdOf(it)}`]) || 0;
+        if (!(q > 0)) continue;
+        if (q > itemPending(it) + 1e-9) {
+          return toast.error(
+            `${getItemName(it)}: only ${fmtQty(itemPending(it))} pending in #${o.orderNumber}`,
+          );
+        }
+        items.push({ product: productIdOf(it), quantity: q });
+      }
+      if (items.length) entries.push({ order: o._id, items });
+    }
+    if (!entries.length)
+      return toast.error("Enter a delivery quantity for at least one item");
+
     const payload = {
-      status: "delivered",
       deliveredBy: form.deliveredBy.trim(),
       deliveredByPhone: form.deliveredByPhone.trim(),
+      orders: entries,
     };
-    // Optional field khali thakle pathabo na
+    if (form.lorryNumber.trim()) payload.lorryNumber = form.lorryNumber.trim();
     if (form.challanNo.trim()) payload.challanNo = form.challanNo.trim();
     if (form.challanDate) payload.challanDate = form.challanDate;
-    if (form.lorryNumber.trim()) payload.lorryNumber = form.lorryNumber.trim();
-    if (form.deliveryAddress.trim()) payload.deliveryAddress = form.deliveryAddress.trim();
 
-    onSubmit(order._id, payload);
+    onSubmit(payload);
   };
 
   return (
     <Dialog open={open} onOpenChange={(v) => !v && !saving && onClose()}>
-      <DialogContent className="sm:max-w-[480px]">
-        <DialogHeader>
-          <DialogTitle>Mark Delivered · #{order.orderNumber}</DialogTitle>
+      <DialogContent className="max-w-3xl w-full max-h-[92vh] p-0 flex flex-col overflow-hidden gap-0">
+        <DialogHeader className="px-5 py-3 border-b shrink-0">
+          <DialogTitle className="text-base font-semibold text-slate-800">
+            Deliver {orders.length} Order{orders.length !== 1 ? "s" : ""}
+          </DialogTitle>
         </DialogHeader>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="text-xs font-medium text-slate-500 mb-1 block">
-              Delivered By *
-            </label>
-            <input
-              value={form.deliveredBy}
-              onChange={setField("deliveredBy")}
-              placeholder="Delivery person name"
-              className={inputCls}
-              autoFocus
-            />
-          </div>
-          <div>
-            <label className="text-xs font-medium text-slate-500 mb-1 block">
-              Phone Number *
-            </label>
-            <input
-              value={form.deliveredByPhone}
-              onChange={(e) =>
-                setForm((p) => ({
-                  ...p,
-                  deliveredByPhone: e.target.value.replace(/\D/g, ""),
-                }))
-              }
-              maxLength={10}
-              inputMode="numeric"
-              placeholder="10 digit mobile"
-              className={inputCls}
-            />
+        <div className="flex-1 overflow-auto p-5 space-y-4 bg-slate-50">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 bg-white border border-slate-200 rounded-xl p-4">
+            <div>
+              <label className="text-xs font-medium text-slate-500 mb-1 block">
+                Delivered By *
+              </label>
+              <input
+                value={form.deliveredBy}
+                onChange={setField("deliveredBy")}
+                placeholder="Delivery person name"
+                className={inputCls}
+                autoFocus
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-500 mb-1 block">
+                Phone Number *
+              </label>
+              <input
+                value={form.deliveredByPhone}
+                onChange={(e) =>
+                  setForm((p) => ({
+                    ...p,
+                    deliveredByPhone: e.target.value.replace(/\D/g, ""),
+                  }))
+                }
+                maxLength={10}
+                inputMode="numeric"
+                placeholder="10 digit mobile"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-500 mb-1 block">
+                Vehicle Number <span className="text-slate-300">(optional)</span>
+              </label>
+              <input
+                value={form.lorryNumber}
+                onChange={(e) =>
+                  setForm((p) => ({ ...p, lorryNumber: e.target.value.toUpperCase() }))
+                }
+                placeholder="e.g. WB23AB1234"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-500 mb-1 block">
+                Challan No <span className="text-slate-300">(optional)</span>
+              </label>
+              <input
+                value={form.challanNo}
+                onChange={setField("challanNo")}
+                placeholder="e.g. CH-1001"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="text-xs font-medium text-slate-500 mb-1 block">
+                Challan Date <span className="text-slate-300">(optional)</span>
+              </label>
+              <input
+                type="date"
+                value={form.challanDate}
+                onChange={setField("challanDate")}
+                className={inputCls}
+              />
+            </div>
           </div>
 
-          <div>
-            <label className="text-xs font-medium text-slate-500 mb-1 block">
-              Challan No <span className="text-slate-300">(optional)</span>
-            </label>
-            <input
-              value={form.challanNo}
-              onChange={setField("challanNo")}
-              placeholder="e.g. CH-1001"
-              className={inputCls}
-            />
-          </div>
-          <div>
-            <label className="text-xs font-medium text-slate-500 mb-1 block">
-              Challan Date <span className="text-slate-300">(optional)</span>
-            </label>
-            <input
-              type="date"
-              value={form.challanDate}
-              onChange={setField("challanDate")}
-              className={inputCls}
-            />
-          </div>
-
-          <div className="col-span-2">
-            <label className="text-xs font-medium text-slate-500 mb-1 block">
-              Lorry Number <span className="text-slate-300">(optional)</span>
-            </label>
-            <input
-              value={form.lorryNumber}
-              onChange={(e) =>
-                setForm((p) => ({ ...p, lorryNumber: e.target.value.toUpperCase() }))
-              }
-              placeholder="e.g. WB23AB1234"
-              className={inputCls}
-            />
-          </div>
-
-          <div className="col-span-2">
-            <label className="text-xs font-medium text-slate-500 mb-1 block">
-              Delivery Address <span className="text-slate-300">(optional)</span>
-            </label>
-            <input
-              value={form.deliveryAddress}
-              onChange={setField("deliveryAddress")}
-              placeholder="Delivery address"
-              className={inputCls}
-            />
-          </div>
+          {orders.map((o) => {
+            const pendingItems = (o.items || []).filter((it) => itemPending(it) > 0);
+            return (
+              <div
+                key={o._id}
+                className="bg-white border border-slate-200 rounded-xl overflow-hidden"
+              >
+                <div className="flex items-center justify-between px-4 py-2.5 bg-slate-50 border-b border-slate-200">
+                  <span className="text-sm font-semibold text-slate-800">
+                    #{o.orderNumber}
+                    <span className="ml-2 font-normal text-slate-500">
+                      {getCustomerName(o)}
+                    </span>
+                  </span>
+                  <StatusBadge status={getStatus(o)} />
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead>
+                      <tr className="text-slate-500 text-xs uppercase tracking-wide">
+                        <th className="text-left font-semibold px-4 py-2">Product</th>
+                        <th className="text-right font-semibold px-3 py-2">Invoiced</th>
+                        <th className="text-right font-semibold px-3 py-2">Delivered</th>
+                        <th className="text-right font-semibold px-3 py-2">Pending</th>
+                        <th className="text-right font-semibold px-4 py-2 w-32">
+                          Deliver Now
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100">
+                      {pendingItems.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-4 py-3 text-center text-slate-400 text-xs">
+                            Nothing pending in this order
+                          </td>
+                        </tr>
+                      ) : (
+                        pendingItems.map((it) => {
+                          const key = `${o._id}:${productIdOf(it)}`;
+                          const pending = itemPending(it);
+                          return (
+                            <tr key={key}>
+                              <td className="px-4 py-2 font-medium text-slate-800">
+                                {getItemName(it)}
+                                <span className="ml-1 text-xs text-slate-400">{it.unit}</span>
+                              </td>
+                              <td className="px-3 py-2 text-right text-slate-600">
+                                {fmtQty(it.invoicedQty)}
+                              </td>
+                              <td className="px-3 py-2 text-right text-slate-600">
+                                {fmtQty(it.deliveredQty)}
+                              </td>
+                              <td className="px-3 py-2 text-right font-semibold text-orange-600">
+                                {fmtQty(pending)}
+                              </td>
+                              <td className="px-4 py-2">
+                                <input
+                                  value={qty[key] ?? ""}
+                                  onChange={(e) => changeQty(key, e.target.value)}
+                                  onBlur={() => clampQty(key, pending)}
+                                  inputMode="decimal"
+                                  className="w-24 h-8 text-right px-2 border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 ml-auto block"
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            );
+          })}
         </div>
 
-        <DialogFooter>
-          <Button variant="outline" onClick={onClose} disabled={saving}>
-            Cancel
-          </Button>
-          <Button
-            onClick={submit}
-            disabled={saving}
-            className="bg-green-600 hover:bg-green-700 text-white"
-          >
-            {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-            Mark Delivered
-          </Button>
+        <DialogFooter className="px-5 py-3 border-t shrink-0 sm:justify-between items-center">
+          <span className="text-sm text-slate-500">
+            Total delivering: <b className="text-slate-800">{fmtQty(totalQty)}</b>
+          </span>
+          <div className="flex gap-2">
+            <Button variant="outline" onClick={onClose} disabled={saving}>
+              Cancel
+            </Button>
+            <Button
+              onClick={submit}
+              disabled={saving}
+              className="bg-green-600 hover:bg-green-700 text-white"
+            >
+              {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+              Deliver & Generate Running Sheet
+            </Button>
+          </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -269,21 +404,41 @@ export default function OrderListPage({
   onEditOrder,
 }) {
   const router = useRouter();
+  const auth = useAuth();
+  const contextStoredata =
+    auth?.storedata || auth?.store || auth?.storeData || null;
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [staffFilter, setStaffFilter] = useState("all");
   const [limit, setLimit] = useState(10);
   const [page, setPage] = useState(1);
 
   const [detailOpen, setDetailOpen] = useState(false);
   const [detail, setDetail] = useState(null);
   const [loadingId, setLoadingId] = useState(null);
-
   const [statusLoadingId, setStatusLoadingId] = useState(null);
 
-  // Deliver modal state
+  // multi select
+  const [selected, setSelected] = useState([]);
+
+  // delivery dialog
   const [deliverOpen, setDeliverOpen] = useState(false);
-  const [deliverOrder, setDeliverOrder] = useState(null);
+  const [deliverOrders, setDeliverOrders] = useState([]);
+  const [deliverSaving, setDeliverSaving] = useState(false);
+
+  // running sheet
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetHtml, setSheetHtml] = useState("");
+  const sheetRef = useRef(null);
+
+  const staffOptions = useMemo(() => {
+    const m = new Map();
+    orders.forEach((o) => {
+      if (o.createdBy?._id) m.set(String(o.createdBy._id), o.createdBy.name || "Staff");
+    });
+    return [...m.entries()];
+  }, [orders]);
 
   const filteredOrders = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -295,18 +450,49 @@ export default function OrderListPage({
         getCreatedByName(o).toLowerCase().includes(q) ||
         String(o.orderNumber || "").toLowerCase().includes(q);
       if (!matchesSearch) return false;
-      if (statusFilter !== "all" && getStatus(o) !== statusFilter) return false;
+
+      const st = getStatus(o);
+      if (statusFilter === "pending_delivery") {
+        if (!DELIVERABLE_STATUS.includes(st)) return false;
+      } else if (statusFilter !== "all" && st !== statusFilter) return false;
+
+      if (staffFilter !== "all" && String(o.createdBy?._id) !== staffFilter)
+        return false;
       return true;
     });
-  }, [orders, searchQuery, statusFilter]);
+  }, [orders, searchQuery, statusFilter, staffFilter]);
 
   useEffect(() => {
     setPage(1);
-  }, [searchQuery, statusFilter, limit]);
+  }, [searchQuery, statusFilter, staffFilter, limit]);
 
   const totalPages = Math.max(1, Math.ceil(filteredOrders.length / limit));
   const pagedOrders = filteredOrders.slice((page - 1) * limit, page * limit);
 
+  // ── selection ──
+  const deliverableFiltered = useMemo(
+    () => filteredOrders.filter((o) => DELIVERABLE_STATUS.includes(getStatus(o))),
+    [filteredOrders],
+  );
+  const allSelected =
+    deliverableFiltered.length > 0 &&
+    deliverableFiltered.every((o) => selected.includes(o._id));
+
+  const toggleOne = (id) =>
+    setSelected((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+
+  const toggleAll = () =>
+    setSelected(allSelected ? [] : deliverableFiltered.map((o) => o._id));
+
+  const selectedOrders = useMemo(
+    () =>
+      orders.filter(
+        (o) => selected.includes(o._id) && DELIVERABLE_STATUS.includes(getStatus(o)),
+      ),
+    [orders, selected],
+  );
+
+  // ── actions ──
   const openDetail = async (o) => {
     try {
       setLoadingId(o._id);
@@ -331,22 +517,13 @@ export default function OrderListPage({
     router.push(`/dashboard/sales?fromOrder=${orderId}`);
   };
 
-  // Generic status change. Approve = payload { status: "approved" } (1 click),
-  // Deliver = modal theke full payload ashe.
-  const changeStatus = async (orderId, payload) => {
+  const approveOrder = async (orderId) => {
     try {
       setStatusLoadingId(orderId);
-      const res = await api.put(`/order/status/${orderId}`, payload);
+      const res = await api.put(`/order/status/${orderId}`, { status: "approved" });
       if (res?.success === false) throw new Error(res?.message || "Failed");
-
-      toast.success(
-        payload.status === "approved"
-          ? "Order approved"
-          : "Order marked as delivered",
-      );
+      toast.success("Order approved");
       setDetailOpen(false);
-      setDeliverOpen(false);
-      setDeliverOrder(null);
       await onRefresh();
     } catch (err) {
       toast.error(
@@ -360,16 +537,81 @@ export default function OrderListPage({
     }
   };
 
-  const approveOrder = (orderId) => changeStatus(orderId, { status: "approved" });
-
-  const openDeliverDialog = (order) => {
-    setDeliverOrder(order);
+  const openDeliver = (list) => {
+    setDeliverOrders(list);
     setDeliverOpen(true);
+  };
+
+  const showRunningSheet = async (result) => {
+    let store = contextStoredata || {};
+    try {
+      // fresh store, so watermark settings are never stale
+      const r = await api.get("/store");
+      const d = r?.data?.data || r?.data;
+      if (d && typeof d === "object") store = { ...store, ...d };
+    } catch {
+      /* use context store */
+    }
+    setSheetHtml(generateRunningSheetHTML({ storedata: store, result }));
+    setSheetOpen(true);
+  };
+
+  const submitDelivery = async (payload) => {
+    try {
+      setDeliverSaving(true);
+      const res = await api.post("/order/deliver", payload);
+      if (res?.success === false) throw new Error(res?.message || "Delivery failed");
+      const result = res?.data?.data || res?.data;
+
+      toast.success("Delivery recorded");
+      setDeliverOpen(false);
+      setDeliverOrders([]);
+      setDetailOpen(false);
+      setSelected([]);
+
+      await showRunningSheet(result);
+      await onRefresh();
+    } catch (err) {
+      toast.error(
+        err?.response?.data?.errors?.[0]?.message ||
+          err?.response?.data?.message ||
+          err?.message ||
+          "Delivery failed",
+      );
+    } finally {
+      setDeliverSaving(false);
+    }
+  };
+
+  // Re-open running sheet of an old delivery (from detail history)
+  const reprintSheet = (d) =>
+    showRunningSheet({
+      deliveredAt: d.deliveredAt,
+      deliveredBy: d.deliveredBy,
+      deliveredByPhone: d.deliveredByPhone,
+      lorryNumber: d.lorryNumber,
+      challanNo: d.challanNo,
+      orders: [
+        {
+          orderNumber: detail.orderNumber,
+          customerName: getCustomerName(detail),
+          items: d.items || [],
+        },
+      ],
+    });
+
+  const printSheet = () => {
+    const win = sheetRef.current?.contentWindow;
+    if (!win) return;
+    win.focus();
+    win.print();
   };
 
   const detailStatus = getStatus(detail);
   const canEditDetail = EDITABLE_STATUS.includes(detailStatus);
   const canInvoiceDetail = INVOICEABLE_STATUS.includes(detailStatus);
+  const canDeliverDetail = DELIVERABLE_STATUS.includes(detailStatus);
+  const showQtyCols = SHOW_QTY_STATUS.includes(detailStatus);
   const isDetailBusy = statusLoadingId === detail?._id;
 
   return (
@@ -401,9 +643,9 @@ export default function OrderListPage({
         </div>
       </div>
 
-      {/* Search + limit */}
-      <div className="flex gap-2 mb-3">
-        <div className="relative flex-1">
+      {/* Search + staff + limit */}
+      <div className="flex gap-2 mb-3 flex-wrap">
+        <div className="relative flex-1 min-w-[220px]">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
           <Input
             placeholder="Search by customer, phone, order number or created by…"
@@ -418,6 +660,22 @@ export default function OrderListPage({
             />
           )}
         </div>
+
+        <Select value={staffFilter} onValueChange={setStaffFilter}>
+          <SelectTrigger className="w-[180px] h-9 text-sm">
+            <SelectValue placeholder="Created by" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all" className="text-sm">
+              All Staff
+            </SelectItem>
+            {staffOptions.map(([id, name]) => (
+              <SelectItem key={id} value={id} className="text-sm">
+                {name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
 
         <Select value={limit} onValueChange={(v) => setLimit(Number(v))}>
           <SelectTrigger className="w-[110px] h-9 text-sm">
@@ -454,6 +712,33 @@ export default function OrderListPage({
         })}
       </div>
 
+      {/* Bulk action bar */}
+      {selectedOrders.length > 0 && (
+        <div className="flex items-center justify-between bg-blue-50 border border-blue-200 rounded-lg px-3 py-2 mb-3">
+          <span className="text-sm font-medium text-blue-700">
+            {selectedOrders.length} order{selectedOrders.length !== 1 ? "s" : ""} selected
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              className="h-8 text-sm"
+              onClick={() => setSelected([])}
+            >
+              Clear
+            </Button>
+            <Button
+              size="sm"
+              className="h-8 text-sm bg-green-600 hover:bg-green-700 text-white"
+              onClick={() => openDeliver(selectedOrders)}
+            >
+              <Truck className="w-3.5 h-3.5 mr-1.5" />
+              Deliver Selected
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Table */}
       <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
         <div className="flex items-center justify-between px-3 py-2.5 border-b border-slate-200 bg-slate-50">
@@ -489,6 +774,16 @@ export default function OrderListPage({
             <table className="w-full text-sm border-collapse">
               <thead>
                 <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide border-b border-slate-200">
+                  <th className="px-3 py-2 w-8">
+                    <input
+                      type="checkbox"
+                      checked={allSelected}
+                      onChange={toggleAll}
+                      disabled={deliverableFiltered.length === 0}
+                      title="Select all deliverable orders in this filter"
+                      className="w-4 h-4 accent-blue-600"
+                    />
+                  </th>
                   <th className="text-left font-semibold px-3 py-2 w-8">#</th>
                   <th className="text-left font-semibold px-3 py-2">Order #</th>
                   <th className="text-left font-semibold px-3 py-2">Customer</th>
@@ -496,6 +791,7 @@ export default function OrderListPage({
                   <th className="text-left font-semibold px-3 py-2">Order Date</th>
                   <th className="text-left font-semibold px-3 py-2">Delivery Date</th>
                   <th className="text-center font-semibold px-3 py-2">Status</th>
+                  <th className="text-right font-semibold px-3 py-2">Delivered / Invoiced</th>
                   <th className="text-right font-semibold px-3 py-2">Amount</th>
                   <th className="text-center font-semibold px-3 py-2">Action</th>
                 </tr>
@@ -503,6 +799,7 @@ export default function OrderListPage({
               <tbody>
                 {pagedOrders.map((o, index) => {
                   const st = getStatus(o);
+                  const deliverable = DELIVERABLE_STATUS.includes(st);
                   return (
                     <tr
                       key={o._id}
@@ -511,6 +808,16 @@ export default function OrderListPage({
                         index % 2 === 1 ? "bg-slate-50/40" : "bg-white"
                       }`}
                     >
+                      <td className="px-3 py-2" onClick={(e) => e.stopPropagation()}>
+                        {deliverable && (
+                          <input
+                            type="checkbox"
+                            checked={selected.includes(o._id)}
+                            onChange={() => toggleOne(o._id)}
+                            className="w-4 h-4 accent-blue-600"
+                          />
+                        )}
+                      </td>
                       <td className="px-3 py-2 text-slate-400 text-sm align-middle">
                         {(page - 1) * limit + index + 1}
                       </td>
@@ -549,6 +856,11 @@ export default function OrderListPage({
                       <td className="px-3 py-2 text-center align-middle">
                         <StatusBadge status={st} />
                       </td>
+                      <td className="px-3 py-2 text-right text-sm align-middle whitespace-nowrap text-slate-600">
+                        {SHOW_QTY_STATUS.includes(st)
+                          ? `${fmtQty(sumItems(o, "deliveredQty"))} / ${fmtQty(sumItems(o, "invoicedQty"))}`
+                          : "-"}
+                      </td>
                       <td className="px-3 py-2 text-right align-middle whitespace-nowrap">
                         <span className="text-blue-600 font-bold text-sm">
                           {currency(getOrderTotal(o))}
@@ -573,12 +885,12 @@ export default function OrderListPage({
                                 Approve
                               </Button>
                             )}
-                            {st === "invoiced" && (
+                            {deliverable && (
                               <Button
                                 size="sm"
                                 variant="outline"
                                 className="h-8 px-3 text-sm text-emerald-700 border-emerald-200 hover:bg-emerald-50"
-                                onClick={() => openDeliverDialog(o)}
+                                onClick={() => openDeliver([o])}
                               >
                                 <Truck className="w-3.5 h-3.5 mr-1" />
                                 Deliver
@@ -635,7 +947,7 @@ export default function OrderListPage({
 
       {/* ── Detail dialog ── */}
       <Dialog open={detailOpen} onOpenChange={setDetailOpen}>
-        <DialogContent className="max-w-3xl w-full max-h-[92vh] p-0 flex flex-col overflow-hidden gap-0">
+        <DialogContent className="max-w-4xl w-full max-h-[92vh] p-0 flex flex-col overflow-hidden gap-0">
           <DialogHeader className="px-5 py-3 border-b shrink-0 space-y-2.5">
             <DialogTitle className="flex items-center gap-2 text-base md:text-lg font-semibold text-slate-800">
               <span>Order</span>
@@ -654,7 +966,6 @@ export default function OrderListPage({
                 Edit
               </Button>
 
-              {/* Approve: 1 click, modal nai */}
               {detailStatus === "order_taken" && (
                 <Button
                   size="sm"
@@ -672,17 +983,15 @@ export default function OrderListPage({
                 </Button>
               )}
 
-              {/* Deliver: modal khule (Delivered By + Phone dite hobe) */}
-              {detailStatus === "invoiced" && (
+              {canDeliverDetail && (
                 <Button
                   size="sm"
                   variant="outline"
-                  disabled={isDetailBusy}
-                  onClick={() => openDeliverDialog(detail)}
+                  onClick={() => openDeliver([detail])}
                   className="text-emerald-700 border-emerald-200 hover:bg-emerald-50"
                 >
                   <Truck className="w-3.5 h-3.5 mr-1.5" />
-                  Mark Delivered
+                  Deliver
                 </Button>
               )}
 
@@ -715,19 +1024,6 @@ export default function OrderListPage({
                 <Info label="Created At" value={fmtDate(detail.createdAt)} />
               </div>
 
-              {detailStatus === "delivered" && (
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-3 bg-green-50 border border-green-200 rounded-xl p-4">
-                  <Info label="Delivered By" value={safe(detail.deliveredBy)} />
-                  <Info label="Phone" value={safe(detail.deliveredByPhone)} />
-                  <Info label="Challan No" value={safe(detail.challanNo)} />
-                  <Info label="Challan Date" value={fmtDate(detail.challanDate)} />
-                  <Info label="Lorry Number" value={safe(detail.lorryNumber)} />
-                  <div className="col-span-2 md:col-span-3">
-                    <Info label="Delivery Address" value={safe(detail.deliveryAddress)} />
-                  </div>
-                </div>
-              )}
-
               <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
@@ -735,9 +1031,15 @@ export default function OrderListPage({
                       <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
                         <th className="text-left font-semibold px-4 py-2.5 w-10">#</th>
                         <th className="text-left font-semibold px-4 py-2.5">Product</th>
-                        <th className="text-right font-semibold px-4 py-2.5">Qty</th>
-                        <th className="text-right font-semibold px-4 py-2.5">Product Price</th>
-                        <th className="text-right font-semibold px-4 py-2.5">Order Price</th>
+                        <th className="text-right font-semibold px-3 py-2.5">Order Qty</th>
+                        {showQtyCols && (
+                          <>
+                            <th className="text-right font-semibold px-3 py-2.5">Invoice Qty</th>
+                            <th className="text-right font-semibold px-3 py-2.5">Delivered Qty</th>
+                          </>
+                        )}
+                        <th className="text-right font-semibold px-3 py-2.5">Product Price</th>
+                        <th className="text-right font-semibold px-3 py-2.5">Order Price</th>
                         <th className="text-right font-semibold px-4 py-2.5">Total</th>
                       </tr>
                     </thead>
@@ -748,24 +1050,34 @@ export default function OrderListPage({
                           <td className="px-4 py-2.5 font-medium text-slate-800">
                             {getItemName(it)}
                           </td>
-                          <td className="px-4 py-2.5 text-right text-slate-600">
-                            {Number(it.quantity || 0)}
+                          <td className="px-3 py-2.5 text-right text-slate-600">
+                            {fmtQty(it.quantity)}
                           </td>
-                          <td className="px-4 py-2.5 text-right text-slate-500">
+                          {showQtyCols && (
+                            <>
+                              <td className="px-3 py-2.5 text-right text-slate-600">
+                                {fmtQty(it.invoicedQty)}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-semibold text-green-700">
+                                {fmtQty(it.deliveredQty)}
+                              </td>
+                            </>
+                          )}
+                          <td className="px-3 py-2.5 text-right text-slate-500">
                             {currency(getItemProductPrice(it))}
                           </td>
-                          <td className="px-4 py-2.5 text-right text-slate-700 font-medium">
+                          <td className="px-3 py-2.5 text-right text-slate-700 font-medium">
                             {currency(it.sellingPrice)}
                           </td>
                           <td className="px-4 py-2.5 text-right font-semibold text-blue-600">
-                            {currency(Number(it.sellingPrice || 0) * Number(it.quantity || 0))}
+                            {currency(num(it.sellingPrice) * num(it.quantity))}
                           </td>
                         </tr>
                       ))}
                     </tbody>
                     <tfoot>
                       <tr className="bg-slate-50 font-semibold text-slate-800">
-                        <td colSpan={5} className="px-4 py-3 text-right">
+                        <td colSpan={showQtyCols ? 7 : 5} className="px-4 py-3 text-right">
                           TOTAL
                         </td>
                         <td className="px-4 py-3 text-right">
@@ -776,22 +1088,100 @@ export default function OrderListPage({
                   </table>
                 </div>
               </div>
+
+              {(detail.deliveries || []).length > 0 && (
+                <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+                  <div className="px-4 py-2.5 bg-slate-50 border-b border-slate-200 text-sm font-semibold text-slate-700">
+                    Delivery History
+                  </div>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead>
+                        <tr className="text-slate-500 text-xs uppercase tracking-wide">
+                          <th className="text-left font-semibold px-4 py-2">Date</th>
+                          <th className="text-left font-semibold px-3 py-2">Delivered By</th>
+                          <th className="text-left font-semibold px-3 py-2">Vehicle No</th>
+                          <th className="text-left font-semibold px-3 py-2">Items</th>
+                          <th className="px-4 py-2" />
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {detail.deliveries.map((d, i) => (
+                          <tr key={d._id || i}>
+                            <td className="px-4 py-2 whitespace-nowrap text-slate-600">
+                              {fmtDate(d.deliveredAt)}
+                            </td>
+                            <td className="px-3 py-2 text-slate-700">
+                              {safe(d.deliveredBy)}
+                              {d.deliveredByPhone ? ` · ${d.deliveredByPhone}` : ""}
+                            </td>
+                            <td className="px-3 py-2 text-slate-600">{safe(d.lorryNumber)}</td>
+                            <td className="px-3 py-2 text-slate-600">
+                              {(d.items || [])
+                                .map((x) => `${x.name} × ${fmtQty(x.quantity)}`)
+                                .join(", ")}
+                            </td>
+                            <td className="px-4 py-2 text-right">
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="h-7 px-2 text-xs"
+                                onClick={() => reprintSheet(d)}
+                              >
+                                <Printer className="w-3 h-3 mr-1" />
+                                Running Sheet
+                              </Button>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </DialogContent>
       </Dialog>
 
-      {/* Deliver modal */}
-      <DeliverDialog
+      {/* Delivery dialog */}
+      <DeliveryDialog
         open={deliverOpen}
         onClose={() => {
           setDeliverOpen(false);
-          setDeliverOrder(null);
+          setDeliverOrders([]);
         }}
-        order={deliverOrder}
-        saving={statusLoadingId === deliverOrder?._id}
-        onSubmit={changeStatus}
+        orders={deliverOrders}
+        saving={deliverSaving}
+        onSubmit={submitDelivery}
       />
+
+      {/* Running sheet dialog */}
+      <Dialog open={sheetOpen} onOpenChange={setSheetOpen}>
+        <DialogContent className="max-w-5xl w-full h-[92vh] p-0 flex flex-col overflow-hidden gap-0">
+          <DialogHeader className="px-5 py-3 border-b shrink-0 space-y-2.5">
+            <DialogTitle className="text-base md:text-lg font-semibold text-slate-800">
+              Running Sheet
+            </DialogTitle>
+            <div className="flex gap-2">
+              <Button size="sm" variant="outline" onClick={printSheet}>
+                <Printer className="w-3.5 h-3.5 mr-1.5" />
+                Print / Save as PDF
+              </Button>
+            </div>
+          </DialogHeader>
+          <div className="flex-1 overflow-auto bg-slate-100 p-4 md:p-6">
+            <div className="mx-auto h-full max-w-[850px] bg-white shadow-md rounded-md overflow-hidden">
+              <iframe
+                ref={sheetRef}
+                title="running-sheet"
+                srcDoc={sheetHtml}
+                className="w-full h-full border-0 bg-white"
+              />
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

@@ -138,6 +138,17 @@ const WATERMARK_TYPES = [
   { value: "image", label: "Image" },
 ];
 
+// Backend multer shudhu jpeg / jpg / png nei
+const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/jpg", "image/png"];
+const MAX_IMAGE_SIZE_MB = 5;
+
+// Backend er errors[0].message > message > fallback
+const getApiErrorMessage = (err, fallback) => {
+  const data = err?.response?.data || err?.data || err;
+  const first = Array.isArray(data?.errors) ? data.errors[0]?.message : null;
+  return first || data?.message || err?.message || fallback;
+};
+
 // =========================
 // Validation schema
 // =========================
@@ -161,6 +172,16 @@ const validationSchema = Yup.object().shape(
       /^[0-9]{10}$/,
       "Phone Number must be 10 digits",
     ),
+    alternativePhoneNumber: Yup.string()
+      .nullable()
+      .matches(/^([6-9][0-9]{9})?$/, "Enter a valid 10-digit number")
+      .test(
+        "not-same-as-phone",
+        "Alternative number cannot be same as phone number",
+        function (v) {
+          return !v || v !== this.parent.phoneNumber;
+        },
+      ),
     emailId: Yup.string().email("Invalid email"),
     businessType: Yup.string().required("Business Type is required"),
     businessTagline: Yup.string().nullable(),
@@ -292,6 +313,7 @@ const FIELD_MAPPINGS = {
   gstNumber: "gstin",
   registrationNo: "registrationNo",
   contactNo: "phoneNumber",
+  alternativeContactNo: "alternativePhoneNumber",
   email: "emailId",
   "address[street]": "street",
   "address[city]": "city",
@@ -329,6 +351,7 @@ export default function BusinessProfile() {
       businessName: "",
       gstin: "",
       phoneNumber: "",
+      alternativePhoneNumber: "",
       emailId: "",
       businessTagline: "",
       registrationNo: "",
@@ -392,6 +415,7 @@ export default function BusinessProfile() {
           businessName: store.name || "",
           gstin: store.gstNumber || "",
           phoneNumber: store.contactNo || "",
+          alternativePhoneNumber: store.alternativeContactNo || "",
           emailId: store.email || "",
           businessTagline: store.tagline || "",
           registrationNo: store.registrationNo || "",
@@ -527,10 +551,12 @@ export default function BusinessProfile() {
         toast.success("Profile updated successfully");
         await fetchProfileData();
       } else {
-        toast.error(res.message || "Failed to update profile");
+        toast.error(getApiErrorMessage(res, "Failed to update profile"));
       }
     } catch (err) {
-      toast.error("Something went wrong, try again later");
+      toast.error(
+        getApiErrorMessage(err, "Something went wrong, try again later"),
+      );
     } finally {
       setSaving(false);
     }
@@ -538,11 +564,16 @@ export default function BusinessProfile() {
 
   const handleFileSelect = (field, file) => {
     if (isStaff || !file) return;
-    const isValid = file.type.startsWith("image/");
-    if (!isValid) {
-      toast.error("Please select a valid image file");
+
+    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
+      toast.error("Only JPG, JPEG or PNG images are allowed");
       return;
     }
+    if (file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024) {
+      toast.error(`Image must be smaller than ${MAX_IMAGE_SIZE_MB} MB`);
+      return;
+    }
+
     const uri = URL.createObjectURL(file);
     setFieldValue(field, { uri, file, fileName: file.name, isOriginal: false });
   };
@@ -689,6 +720,30 @@ export default function BusinessProfile() {
                     </Field>
 
                     <Field
+                      label="Alternative Number"
+                      icon={Phone}
+                      error={
+                        touched.alternativePhoneNumber &&
+                        errors.alternativePhoneNumber
+                      }
+                    >
+                      <Input
+                        value={values.alternativePhoneNumber}
+                        onChange={(e) =>
+                          setFieldValue(
+                            "alternativePhoneNumber",
+                            e.target.value.replace(/\D/g, ""),
+                          )
+                        }
+                        onBlur={handleBlur("alternativePhoneNumber")}
+                        maxLength={10}
+                        inputMode="numeric"
+                        placeholder="Optional"
+                        className="pl-10 h-10 text-[14px]"
+                      />
+                    </Field>
+
+                    <Field
                       label="Email ID"
                       icon={Mail}
                       error={touched.emailId && errors.emailId}
@@ -719,19 +774,21 @@ export default function BusinessProfile() {
                       />
                     </Field>
 
-                    <Field
-                      label="Registration Number"
-                      icon={BadgeCheck}
-                      error={touched.registrationNo && errors.registrationNo}
-                    >
-                      <Input
-                        value={values.registrationNo}
-                        onChange={handleChange("registrationNo")}
-                        onBlur={handleBlur("registrationNo")}
-                        disabled={!!originalData.registrationNo}
-                        className="pl-10 h-10 text-[14px]"
-                      />
-                    </Field>
+                    <div className="col-span-2">
+                      <Field
+                        label="Registration Number"
+                        icon={BadgeCheck}
+                        error={touched.registrationNo && errors.registrationNo}
+                      >
+                        <Input
+                          value={values.registrationNo}
+                          onChange={handleChange("registrationNo")}
+                          onBlur={handleBlur("registrationNo")}
+                          disabled={!!originalData.registrationNo}
+                          className="pl-10 h-10 text-[14px]"
+                        />
+                      </Field>
+                    </div>
                   </div>
 
                   <Field
@@ -898,7 +955,7 @@ export default function BusinessProfile() {
                       )}
                     </div>
                   </div>
-                  {/* ===================== Bill Watermark ===================== */}
+
                   {/* ===================== Bill Watermark ===================== */}
                   <div className="mt-5 pt-4 border-t border-slate-100">
                     <div className="flex items-center justify-between mb-1.5">
@@ -944,6 +1001,7 @@ export default function BusinessProfile() {
                             inputRef={watermarkInputRef}
                             icon={Upload}
                             label="Upload watermark image"
+                            sublabel="JPG or PNG, up to 5 MB"
                           />
                           {errors.watermarkImage && (
                             <p className="text-[11.5px] text-red-500 mt-1">
@@ -1480,9 +1538,14 @@ function ImageUploadBox({
       <input
         ref={inputRef}
         type="file"
-        accept="image/*"
+        accept="image/jpeg,image/png"
         className="hidden"
-        onChange={(e) => onSelect(e.target.files?.[0])}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          // same file abar select korle jate onChange fire hoy
+          e.target.value = "";
+          onSelect(file);
+        }}
       />
       {value ? (
         <div className="relative inline-block">
