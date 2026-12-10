@@ -100,6 +100,8 @@ export default function PurchaseListPage({
   onEditPurchase,
 }) {
   const auth = useAuth();
+  // ✅ Create/Update preview (PurchaseFlow) jei flag use kore, list-eo seta-i
+  const isMrpEnabled = Boolean(auth?.isMrpEnabled);
   const contextStoredata =
     auth?.storedata || auth?.store || auth?.storeData || null;
 
@@ -293,8 +295,9 @@ export default function PurchaseListPage({
         );
         const gstRate = Number(it.gstRate ?? 0);
         const isPurchaseTaxInclusive = Boolean(it.isPurchaseTaxInclusive);
-        const purchaseDiscountType =
-          it.purchaseDiscountType || it.discountType || "amount";
+        // ✅ DB-te purchaseDiscount already rupee-te save hoy (PurchaseFlow convert kore pathay),
+        // tai type always "amount", noile percent dhore abar hisab hoye bhul dekhay
+        const purchaseDiscountType = "amount";
         const purchaseDiscount = Number(
           it.purchaseDiscount ?? it.discount ?? 0,
         );
@@ -371,14 +374,14 @@ export default function PurchaseListPage({
           cartItems.reduce((s, i) => s + Number(i.qty || 0), 0),
       };
 
+      // ✅ PurchaseFlow-er formValues-er same key — template ei nam gulo-i pore
       const formValues = {
-        vendorName: doc.vendorName,
-        vendorMobile: doc.vendorMobile,
-        contactNumber: doc.vendorMobile,
-        vendorAddress: doc.vendorAddress,
-        vendorCity: doc.vendorCity,
-        vendorState: doc.vendorState,
-        vendorGstNumber: doc.vendorGstNumber,
+        vendorNumber: doc.vendorMobile || "",
+        vendorName: doc.vendorName || "",
+        address: doc.vendorAddress || "",
+        state: doc.vendorState || "",
+        postalCode: doc.vendorPostalCode || "",
+        gstNumber: doc.vendorGstNumber || "",
       };
 
       const dateObj = new Date(doc.date || doc.createdAt);
@@ -406,8 +409,10 @@ export default function PurchaseListPage({
         currentTime: format(dateObj, "hh:mm a"),
         storedata,
         invoiceDate: dateObj,
-        isGstInvoice: Boolean(doc.vendorGstNumber),
-        isMrpEnabled: Boolean(doc.isMrpEnabled),
+        // ✅ create/update preview-er same rule
+        isGstInvoice:
+          Boolean(doc.vendorGstNumber) || Number(doc.gstTotal || 0) > 0,
+        isMrpEnabled,
         pageFormat,
         payment: {
           paid: Number(doc.amountPaid ?? doc.paidAmount ?? 0),

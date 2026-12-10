@@ -33,3 +33,9 @@ export const normalizeDate = (v) => {
   const m = String(v).match(/^(\d{4})-(\d{2})-(\d{2})/);
   return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
 };
+
+// kamponokkhe ekta letter / digit thakte hobe ("--" cholbe na)
+export const isValidBatchNo = (v) => /[A-Za-z0-9]/.test(String(v || "").trim());
+
+export const BATCH_NO_FORMAT_MSG =
+  "Batch number must contain at least one letter (A-Z) or digit (0-9)";

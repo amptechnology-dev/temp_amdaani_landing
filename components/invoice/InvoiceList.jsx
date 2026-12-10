@@ -104,6 +104,8 @@ export default function InvoiceListPage({
   onEditInvoice,
 }) {
   const auth = useAuth();
+  // ✅ Create/Update preview (SalesFlow) jei flag use kore, list-eo seta-i
+  const isMrpEnabled = Boolean(auth?.isMrpEnabled);
   const contextStoredata =
     auth?.storedata || auth?.store || auth?.storeData || null;
 
@@ -302,7 +304,9 @@ export default function InvoiceListPage({
         watermarkText: liveStoredata?.settings?.watermarkText ?? "",
         watermarkOrientation:
           liveStoredata?.settings?.watermarkOrientation ?? "diagonal",
+        watermarkType: liveStoredata?.settings?.watermarkType ?? "text",
       },
+      watermarkImageUrl: liveStoredata?.watermarkImageUrl ?? "",
       logoUrl: liveStoredata?.logoUrl ?? doc.logoUrl,
       signatureUrl: liveStoredata?.signatureUrl ?? doc.signatureUrl,
       isActive: doc.isActive ?? liveStoredata?.isActive,
@@ -319,9 +323,20 @@ export default function InvoiceListPage({
       setPreviewLoadingId(inv._id);
       setActivePreviewId(inv._id);
 
-      const res = await api.get(`/invoice/id/${inv._id}`);
+      const [res, storeRes] = await Promise.all([
+        api.get(`/invoice/id/${inv._id}`),
+        api.get("/store").catch(() => null),
+      ]);
       const doc = res?.data?.data || res?.data || inv;
-      const effectiveStoredata = buildEffectiveStoredata(doc, storedata);
+
+      // Context stale hote pare, tai watermark-er jonno fresh store nao
+      const freshStore = storeRes?.data?.data || storeRes?.data;
+      const liveStore =
+        freshStore && typeof freshStore === "object"
+          ? { ...storedata, ...freshStore }
+          : storedata;
+
+      const effectiveStoredata = buildEffectiveStoredata(doc, liveStore);
 
       setActivePreviewStatus((doc.status || "active").toLowerCase());
       setActivePreviewLocked(isLocked(doc));
@@ -542,7 +557,7 @@ export default function InvoiceListPage({
         storedata: effectiveStoredata,
         invoiceDate: dateObj,
         isGstInvoice: isGstDoc,
-        isMrpEnabled: Boolean(doc.isMrpEnabled),
+        isMrpEnabled,
         isFreePlan:
           effectiveStoredata?.isFreePlan ?? storedata?.isFreePlan ?? true,
         payment: {

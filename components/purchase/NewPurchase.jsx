@@ -6,7 +6,7 @@ import { format } from "date-fns";
 import { useAuth } from "../../context/AuthContext";
 import api from "../../utils/api";
 import { generatePurchaseHTML } from "../../utils/purchaseTemplate";
-import { toDateInput, normalizeDate } from "../../utils/batch";
+import { toDateInput, normalizeDate, isValidBatchNo } from "../../utils/batch";
 
 import PurchaseListPage from "./PurchaseListPage";
 import NewPurchaseFormPage from "./NewPurchaseFormPage";
@@ -424,8 +424,7 @@ export default function PurchaseFlow() {
           hsn: product.hsn || "",
           mrp: Number(product.mrp || 0),
           qty: 1,
-          // ✅ batch details prefill
-          batchNo: "", // ✅ নতুন purchase = নতুন batch, backend auto-generate করবে
+          batchNo: batch?.batchNo || "",
           barcodeAsBatch: false,
           mfgDate: toDateInput(batch?.mfgDate),
           expiryDate: toDateInput(batch?.expiryDate),
@@ -542,6 +541,19 @@ export default function PurchaseFlow() {
       for (const it of invoiceCalculations.computedItems) {
         const mfg = normalizeDate(it.mfgDate);
         const exp = normalizeDate(it.expiryDate);
+        const bn =
+          (it.batchNo || "").trim() ||
+          (it.barcodeAsBatch ? (it.barcode || "").trim() : "");
+        if (!bn) {
+          toast.error(`${it.name}: batch number is required`);
+          return null;
+        }
+        if (!isValidBatchNo(bn)) {
+          toast.error(
+            `${it.name}: batch number must contain at least one letter or digit`,
+          );
+          return null;
+        }
         if (mfg && exp && exp < mfg) {
           toast.error(
             `${it.name}: expiry date cannot be before manufacture date`,
@@ -640,7 +652,10 @@ export default function PurchaseFlow() {
         storedata,
         pageFormat: storedata?.settings?.printMode === "a5" ? "a5" : "a4",
         invoiceDate: new Date(purchaseDate),
-        isGstInvoice,
+        // ✅ list preview-er same rule (vendor GSTIN ba kono GST amount thakle)
+        isGstInvoice:
+          Boolean(vendor.gstNumber) ||
+          Number(invoiceCalculations.totalTax || 0) > 0,
         isMrpEnabled,
         payment: {
           paid: payment.paid,

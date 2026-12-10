@@ -133,6 +133,11 @@ const WATERMARK_ORIENTATIONS = [
   { value: "vertical", label: "Vertical", rotate: -90 },
 ];
 
+const WATERMARK_TYPES = [
+  { value: "text", label: "Text" },
+  { value: "image", label: "Image" },
+];
+
 // =========================
 // Validation schema
 // =========================
@@ -254,6 +259,16 @@ const validationSchema = Yup.object().shape(
       "horizontal",
       "vertical",
     ]),
+    watermarkType: Yup.string().oneOf(["text", "image"]),
+    watermarkImage: Yup.mixed()
+      .nullable()
+      .test(
+        "wm-image-required",
+        "Please upload a watermark image",
+        function (v) {
+          return this.parent.watermarkType !== "image" || !!v;
+        },
+      ),
   },
   [
     ["bankName", "accountNo"],
@@ -293,6 +308,7 @@ const FIELD_MAPPINGS = {
   ownershipType: "ownershipType",
   "settings[watermarkText]": "watermarkText",
   "settings[watermarkOrientation]": "watermarkOrientation",
+  "settings[watermarkType]": "watermarkType",
 };
 
 export default function BusinessProfile() {
@@ -305,6 +321,7 @@ export default function BusinessProfile() {
 
   const logoInputRef = useRef(null);
   const signatureInputRef = useRef(null);
+  const watermarkInputRef = useRef(null);
   const [signaturePadOpen, setSignaturePadOpen] = useState(false);
 
   const formik = useFormik({
@@ -338,6 +355,8 @@ export default function BusinessProfile() {
       signature: null,
       watermarkText: "",
       watermarkOrientation: "diagonal",
+      watermarkType: "text",
+      watermarkImage: null,
     },
     validationSchema,
     onSubmit: handleSave,
@@ -397,6 +416,7 @@ export default function BusinessProfile() {
           userPhone: data.phone || "",
           watermarkText: settings.watermarkText || "",
           watermarkOrientation: settings.watermarkOrientation || "diagonal",
+          watermarkType: settings.watermarkType || "text",
         };
 
         const logo = store.logoUrl
@@ -414,9 +434,17 @@ export default function BusinessProfile() {
             }
           : null;
 
-        setOriginalData({ ...mapped, logo, signature });
+        const watermarkImage = store.watermarkImageUrl
+          ? {
+              uri: store.watermarkImageUrl,
+              fileName: "watermark.png",
+              isOriginal: true,
+            }
+          : null;
 
-        formik.setValues({ ...mapped, logo, signature });
+        setOriginalData({ ...mapped, logo, signature, watermarkImage });
+
+        formik.setValues({ ...mapped, logo, signature, watermarkImage });
         formik.setTouched({});
       }
     } catch (err) {
@@ -445,11 +473,17 @@ export default function BusinessProfile() {
       const changedFields = getChangedFields(vals);
       const logoChanged = vals.logo && !vals.logo.isOriginal;
       const signatureChanged = vals.signature && !vals.signature.isOriginal;
+      const watermarkImageChanged =
+        vals.watermarkImage && !vals.watermarkImage.isOriginal;
+      const watermarkImageRemoved =
+        !vals.watermarkImage && Boolean(originalData.watermarkImage);
 
       if (
         Object.keys(changedFields).length === 0 &&
         !logoChanged &&
-        !signatureChanged
+        !signatureChanged &&
+        !watermarkImageChanged &&
+        !watermarkImageRemoved
       ) {
         toast.info("No changes detected to save.");
         return;
@@ -473,6 +507,16 @@ export default function BusinessProfile() {
           vals.signature.file,
           vals.signature.fileName || "signature.png",
         );
+      }
+
+      if (watermarkImageChanged && vals.watermarkImage?.file) {
+        formData.append(
+          "watermarkImage",
+          vals.watermarkImage.file,
+          vals.watermarkImage.fileName || "watermark.png",
+        );
+      } else if (watermarkImageRemoved) {
+        formData.append("removeWatermarkImage", "true");
       }
 
       const res = await api.put("/store/update-my-store", formData, {
@@ -855,27 +899,75 @@ export default function BusinessProfile() {
                     </div>
                   </div>
                   {/* ===================== Bill Watermark ===================== */}
+                  {/* ===================== Bill Watermark ===================== */}
                   <div className="mt-5 pt-4 border-t border-slate-100">
-                    <Label className="mb-1.5 block text-slate-700 text-[13px]">
-                      Bill Watermark
-                    </Label>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <Label className="block text-slate-700 text-[13px]">
+                        Bill Watermark
+                      </Label>
+                      {/* Text / Image toggle */}
+                      <div className="flex items-center gap-1 bg-slate-100 rounded-lg p-1 border border-slate-200">
+                        {WATERMARK_TYPES.map((t) => (
+                          <button
+                            type="button"
+                            key={t.value}
+                            onClick={() =>
+                              setFieldValue("watermarkType", t.value)
+                            }
+                            className={`px-3 py-1 rounded-md text-[11.5px] font-semibold transition-colors ${
+                              isStaff ? "cursor-default" : "cursor-pointer"
+                            } ${
+                              values.watermarkType === t.value
+                                ? "bg-white text-blue-600 shadow-sm"
+                                : "text-slate-500 hover:text-slate-700"
+                            }`}
+                          >
+                            {t.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                      <div>
-                        <Input
-                          value={values.watermarkText}
-                          onChange={handleChange("watermarkText")}
-                          onBlur={handleBlur("watermarkText")}
-                          maxLength={40}
-                          placeholder="e.g. ORIGINAL / Your Shop Name"
-                          className="h-10 text-[14px]"
-                        />
-                        {touched.watermarkText && errors.watermarkText && (
-                          <p className="text-[11.5px] text-red-500 mt-1">
-                            {errors.watermarkText}
-                          </p>
-                        )}
-                      </div>
+                      {values.watermarkType === "image" ? (
+                        <div>
+                          <ImageUploadBox
+                            compact
+                            readOnly={isStaff}
+                            value={values.watermarkImage}
+                            onSelect={(file) =>
+                              handleFileSelect("watermarkImage", file)
+                            }
+                            onRemove={() =>
+                              setFieldValue("watermarkImage", null)
+                            }
+                            inputRef={watermarkInputRef}
+                            icon={Upload}
+                            label="Upload watermark image"
+                          />
+                          {errors.watermarkImage && (
+                            <p className="text-[11.5px] text-red-500 mt-1">
+                              {errors.watermarkImage}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <div>
+                          <Input
+                            value={values.watermarkText}
+                            onChange={handleChange("watermarkText")}
+                            onBlur={handleBlur("watermarkText")}
+                            maxLength={40}
+                            placeholder="e.g. ORIGINAL / Your Shop Name"
+                            className="h-10 text-[14px]"
+                          />
+                          {touched.watermarkText && errors.watermarkText && (
+                            <p className="text-[11.5px] text-red-500 mt-1">
+                              {errors.watermarkText}
+                            </p>
+                          )}
+                        </div>
+                      )}
 
                       <div className="grid grid-cols-3 gap-2 self-start">
                         {WATERMARK_ORIENTATIONS.map((o) => (
@@ -900,26 +992,44 @@ export default function BusinessProfile() {
                     </div>
 
                     {/* Live preview */}
-                    <div className="mt-3 h-24 rounded-lg border border-dashed border-slate-200 bg-white relative overflow-hidden flex items-center justify-center">
-                      {values.watermarkText?.trim() ? (
-                        <span
-                          className="text-[16px] font-extrabold text-slate-300 whitespace-nowrap select-none"
-                          style={{
-                            transform: `rotate(${
-                              WATERMARK_ORIENTATIONS.find(
-                                (o) => o.value === values.watermarkOrientation,
-                              )?.rotate ?? -30
-                            }deg)`,
-                          }}
-                        >
-                          {values.watermarkText}
-                        </span>
-                      ) : (
-                        <span className="text-[11px] text-slate-300">
-                          Watermark preview
-                        </span>
-                      )}
-                    </div>
+                    {(() => {
+                      const rotate =
+                        WATERMARK_ORIENTATIONS.find(
+                          (o) => o.value === values.watermarkOrientation,
+                        )?.rotate ?? -30;
+                      return (
+                        <div className="mt-3 h-24 rounded-lg border border-dashed border-slate-200 bg-white relative overflow-hidden flex items-center justify-center">
+                          {values.watermarkType === "image" ? (
+                            values.watermarkImage?.uri ? (
+                              <img
+                                src={values.watermarkImage.uri}
+                                alt="Watermark preview"
+                                className="max-h-20 max-w-[60%] object-contain select-none pointer-events-none"
+                                style={{
+                                  opacity: 0.15,
+                                  transform: `rotate(${rotate}deg)`,
+                                }}
+                              />
+                            ) : (
+                              <span className="text-[11px] text-slate-300">
+                                Watermark image preview
+                              </span>
+                            )
+                          ) : values.watermarkText?.trim() ? (
+                            <span
+                              className="text-[16px] font-extrabold text-slate-300 whitespace-nowrap select-none"
+                              style={{ transform: `rotate(${rotate}deg)` }}
+                            >
+                              {values.watermarkText}
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-slate-300">
+                              Watermark preview
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
                 </CardContent>
               </Card>

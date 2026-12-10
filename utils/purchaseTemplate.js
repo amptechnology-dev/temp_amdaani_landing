@@ -30,6 +30,30 @@ function resolveIsIgst(invoiceData, invoiceCalculations) {
 }
 
 /* ============================================================
+   Bill watermark — image (store setting) othoba text (buildWatermark)
+   ============================================================ */
+function buildBillWatermark(storedata, opts = {}) {
+  const type = storedata?.settings?.watermarkType || "text";
+  const url = String(storedata?.watermarkImageUrl || "").trim();
+
+  if (type !== "image" || !url) return buildWatermark(storedata, opts);
+
+  const orientation = storedata?.settings?.watermarkOrientation;
+  const angle =
+    orientation === "horizontal" ? 0 : orientation === "vertical" ? -90 : -35;
+  const safeUrl = url.replace(/"/g, "&quot;");
+  const position = opts.position || "fixed";
+
+  return {
+    css: `
+      .bill-wm-img-layer { position:${position}; inset:0; display:flex; align-items:center; justify-content:center; pointer-events:none; z-index:3; overflow:hidden; -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+      .bill-wm-img-layer img { max-width:60%; max-height:60%; object-fit:contain; opacity:0.09; transform:rotate(${angle}deg); -webkit-print-color-adjust:exact; print-color-adjust:exact; }
+    `,
+    html: `<div class="bill-wm-img-layer" aria-hidden="true"><img src="${safeUrl}" alt="" onerror="this.style.display='none'"></div>`,
+  };
+}
+
+/* ============================================================
    A5 — multi-page, landscape layout.
    ============================================================ */
 
@@ -317,7 +341,7 @@ function generateA5PurchaseHTML({
   const isIgst = resolveIsIgst(invoiceData, invoiceCalculations);
   const showNetRate = storedata?.settings?.showGstPerUnit === true;
 
-  const wm = buildWatermark(storedata, {
+  const wm = buildBillWatermark(storedata, {
     boxW: 794,
     boxH: 559,
     position: "absolute",
@@ -1003,7 +1027,7 @@ function generateA4PurchaseHTML({
     (Number(roundOffValue) !== 0 ? 1 : 0) +
     (payment.status !== "paid" || payment.due > 0 ? 2 : 0);
 
-    const wm = buildWatermark(storedata, { boxW: 748, boxH: 1077 });
+  const wm = buildBillWatermark(storedata, { boxW: 748, boxH: 1077 });
 
   return /*html*/ `
   <!DOCTYPE html>

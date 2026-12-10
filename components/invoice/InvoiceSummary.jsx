@@ -105,7 +105,11 @@ export default function InvoiceSummary({
       createdInvoice: false,
       invoiceData: { transactions: [], remarks, paymentMethod, paymentNote },
       formValues,
-      cartItems,
+      cartItems: cartItems.map((it) => ({
+        ...it,
+        discount: it.discountInRupees ?? it.discount,
+        discountType: "amount",
+      })),
       invoiceCalculations,
       invoiceNumber,
       currentDate: format(now, "dd-MMM-yyyy"),
@@ -441,9 +445,9 @@ export default function InvoiceSummary({
   };
 
   const generatePdfBlob = async () => {
-  const idoc = iframeRef.current?.contentDocument;
-  return generateInvoicePdfBlob({ idoc, pageFormat });
-};
+    const idoc = iframeRef.current?.contentDocument;
+    return generateInvoicePdfBlob({ idoc, pageFormat });
+  };
 
   const downloadBlob = (blob, filename) => {
     const url = URL.createObjectURL(blob);
@@ -627,8 +631,6 @@ export default function InvoiceSummary({
 
             {isCreatedInvoice && (
               <div className="flex gap-2 flex-wrap">
-                
-
                 <Button
                   size="sm"
                   variant="outline"

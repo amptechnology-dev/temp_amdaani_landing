@@ -379,7 +379,9 @@ export default function SalesFlow() {
         watermarkText: liveStoredata?.settings?.watermarkText ?? "",
         watermarkOrientation:
           liveStoredata?.settings?.watermarkOrientation ?? "diagonal",
+        watermarkType: liveStoredata?.settings?.watermarkType ?? "text",
       },
+      watermarkImageUrl: liveStoredata?.watermarkImageUrl ?? "",
       logoUrl: liveStoredata?.logoUrl ?? doc.logoUrl,
       signatureUrl: liveStoredata?.signatureUrl ?? doc.signatureUrl,
       isActive: doc.isActive ?? liveStoredata?.isActive,
@@ -929,7 +931,9 @@ export default function SalesFlow() {
           watermarkText: storedata?.settings?.watermarkText ?? "",
           watermarkOrientation:
             storedata?.settings?.watermarkOrientation ?? "diagonal",
+          watermarkType: storedata?.settings?.watermarkType ?? "text",
         },
+        watermarkImageUrl: storedata?.watermarkImageUrl ?? "",
       };
 
       const pageFormat =
@@ -943,13 +947,18 @@ export default function SalesFlow() {
           transactions: freshInvoiceDoc?.transactions || [],
         },
         formValues,
-        cartItems: invoiceCalculations.computedItems,
+        cartItems: invoiceCalculations.computedItems.map((it) => ({
+          ...it,
+          discount: it.discountInRupees,
+          discountType: "amount",
+        })),
         invoiceCalculations,
         invoiceNumber,
         storedata: effectiveStoredataForPrint,
         invoiceDate: new Date(),
         isGstInvoice,
         isMrpEnabled,
+        isFreePlan: storedata?.isFreePlan ?? true,
         payment: {
           paid: finalPaid,
           due: finalDue,

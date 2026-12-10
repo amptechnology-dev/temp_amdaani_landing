@@ -42,6 +42,7 @@ import { toast } from "sonner";
 import {
   BarcodeField,
   BarcodeScanInput,
+  BatchNoField,
   ExpiryBadge,
 } from "../batch/BatchWidgets";
 import useBarcodeScanner from "../../src/hooks/useBarcodeScanner";
@@ -1862,6 +1863,13 @@ export default function NewPurchaseFormPage({
                                       "barcodeAsBatch",
                                       Boolean(generated),
                                     );
+                                    if (generated && !item.batchNo) {
+                                      handleUpdateItemField(
+                                        item._id,
+                                        "batchNo",
+                                        v,
+                                      );
+                                    }
                                   }}
                                 />
                               </div>
@@ -1869,19 +1877,16 @@ export default function NewPurchaseFormPage({
 
                             <div>
                               <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-0.5">
-                                Batch No
+                                Batch No *
                               </label>
-                              <div className="h-8 flex items-center">
-                                {item.batchNo ? (
-                                  <span className="text-xs font-semibold text-slate-700 bg-slate-100 rounded px-2 py-1">
-                                    {item.batchNo}
-                                  </span>
-                                ) : (
-                                  <span className="text-[11px] text-slate-400">
-                                    Auto on save
-                                  </span>
-                                )}
-                              </div>
+                              <BatchNoField
+                                compact
+                                value={item.batchNo}
+                                productId={item.product}
+                                onChange={(v) =>
+                                  handleUpdateItemField(item._id, "batchNo", v)
+                                }
+                              />
                             </div>
 
                             <div>
@@ -2216,7 +2221,10 @@ export default function NewPurchaseFormPage({
               storedata={storedata}
               purchaseNumber={purchaseNumber}
               purchaseDate={purchaseDate}
-              isGstInvoice={isGstInvoice}
+              isGstInvoice={
+                Boolean(formValues?.gstNumber) ||
+                Number(invoiceCalculations?.totalTax || 0) > 0
+              }
               isMrpEnabled={isMrpEnabled}
               submitLabel={isEditMode ? "Update Purchase" : "Create Purchase"}
               hasCustomer={hasCustomer}

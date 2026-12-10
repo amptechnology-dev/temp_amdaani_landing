@@ -59,8 +59,12 @@ import {
 } from "@/components/ui/alert-dialog";
 import api from "../../utils/api";
 import { useAuth } from "../../context/AuthContext";
-import { BarcodeField } from "../batch/BatchWidgets";
-import { toDateInput } from "../../utils/batch";
+import { BarcodeField, BatchNoField } from "../batch/BatchWidgets";
+import {
+  toDateInput,
+  isValidBatchNo,
+  BATCH_NO_FORMAT_MSG,
+} from "../../utils/batch";
 
 const UNITS = [
   { name: "Piece", symbol: "pcs" },
@@ -1485,6 +1489,7 @@ export default function AddItemFormModal({
         openingStockValue: "",
         barcode: initialBarcode,
         barcodeGenerated: false,
+        batchNo: "",
         mfgDate: "",
         expiryDate: "",
       };
@@ -1556,6 +1561,7 @@ export default function AddItemFormModal({
       barcode: activeItem.barcodes?.[0] || "",
       barcodeGenerated: false,
       mfgDate: toDateInput(activeItem.openingBatch?.mfgDate),
+      batchNo: activeItem.openingBatch?.batchNo || "",
       expiryDate: toDateInput(activeItem.openingBatch?.expiryDate),
     };
   }, [activeItem, initialItemName, initialBarcode]);
@@ -1632,6 +1638,26 @@ export default function AddItemFormModal({
         return;
       }
 
+      if (
+        isBatchEnabled &&
+        Number(values.openingStock) > 0 &&
+        !values.batchNo?.trim()
+      ) {
+        toast.error("Batch number is required when opening stock is added");
+        setSubmitting(false);
+        return;
+      }
+
+      if (
+        isBatchEnabled &&
+        values.batchNo?.trim() &&
+        !isValidBatchNo(values.batchNo)
+      ) {
+        toast.error(BATCH_NO_FORMAT_MSG);
+        setSubmitting(false);
+        return;
+      }
+
       const payload = {
         name: values.itemName,
         unit: values.unit,
@@ -1665,6 +1691,7 @@ export default function AddItemFormModal({
           : {}),
         ...(isBatchEnabled
           ? {
+              batchNo: values.batchNo?.trim() || "",
               mfgDate: values.mfgDate || null,
               expiryDate: values.expiryDate || null,
             }
@@ -1861,21 +1888,26 @@ export default function AddItemFormModal({
                                   "barcodeGenerated",
                                   Boolean(generated),
                                 );
+                                if (generated && !values.batchNo) {
+                                  setFieldValue("batchNo", v);
+                                }
                               }}
                             />
                           </div>
                         )}
-                        {isEditMode && activeItem?.openingBatch?.batchNo && (
-                          <div>
-                            <Label>Batch No</Label>
-                            <Input
-                              value={activeItem.openingBatch.batchNo}
-                              readOnly
-                              disabled
-                              className="mt-0.5 h-9 bg-slate-100"
+                        <div>
+                          <Label>
+                            Batch No
+                            {Number(values.openingStock) > 0 ? " *" : ""}
+                          </Label>
+                          <div className="mt-0.5">
+                            <BatchNoField
+                              value={values.batchNo}
+                              productId={activeItem?._id}
+                              onChange={(v) => setFieldValue("batchNo", v)}
                             />
                           </div>
-                        )}
+                        </div>
                         <div>
                           <Label>Manufacture Date</Label>
                           <Input
@@ -1899,9 +1931,8 @@ export default function AddItemFormModal({
                         </div>
                       </div>
                       <p className="text-[11px] text-slate-400">
-                        Batch number is auto-generated only when Opening Stock
-                        is greater than 0. Otherwise it is created on the
-                        Purchase screen.
+                        Enter a batch number or click the wand to generate one.
+                        Required when Opening Stock is greater than 0.
                       </p>
                     </div>
                   )}

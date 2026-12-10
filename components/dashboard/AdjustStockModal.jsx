@@ -1,12 +1,25 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { Plus, Minus, X, Loader2, ChevronDown, ScanBarcode } from "lucide-react";
+import {
+  Plus,
+  Minus,
+  X,
+  Loader2,
+  ChevronDown,
+  ScanBarcode,
+} from "lucide-react";
 import { toast } from "sonner";
 import api from "../../utils/api";
 import { useAuth } from "../../context/AuthContext";
-import { BarcodeField } from "../batch/BatchWidgets";
-import { formatDate, isValidObjectId, todayInput } from "../../utils/batch";
+import { BarcodeField, BatchNoField } from "../batch/BatchWidgets";
+import {
+  formatDate,
+  isValidObjectId,
+  todayInput,
+  isValidBatchNo,
+  BATCH_NO_FORMAT_MSG,
+} from "../../utils/batch";
 
 const todayStr = () => new Date().toISOString().split("T")[0];
 
@@ -56,6 +69,7 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
   const [batchChoice, setBatchChoice] = useState(""); // batch _id | NEW_BATCH | ""
   const [barcode, setBarcode] = useState("");
   const [barcodeGenerated, setBarcodeGenerated] = useState(false);
+  const [batchNo, setBatchNo] = useState("");
   const [mfgDate, setMfgDate] = useState("");
   const [expiryDate, setExpiryDate] = useState("");
 
@@ -74,6 +88,7 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
       setBatchChoice("");
       setBarcode("");
       setBarcodeGenerated(false);
+      setBatchNo("");
       setMfgDate("");
       setExpiryDate("");
     }
@@ -151,6 +166,11 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
       }
 
       if (actionType === "add" && batchChoice === NEW_BATCH) {
+        if (!batchNo.trim() && !(barcodeGenerated && barcode.trim())) {
+          errs.batchNo = "Enter or generate a batch number";
+        } else if (batchNo.trim() && !isValidBatchNo(batchNo)) {
+          errs.batchNo = BATCH_NO_FORMAT_MSG;
+        }
         if (mfgDate && expiryDate && expiryDate < mfgDate) {
           errs.expiryDate = "Expiry date cannot be before manufacture date";
         } else if (expiryDate && expiryDate < todayInput()) {
@@ -178,6 +198,7 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
       : actionType === "add" && batchChoice === NEW_BATCH
         ? {
             newBatch: true,
+            batchNo: batchNo.trim(),
             barcode: barcode.trim(),
             barcodeGenerated: Boolean(barcodeGenerated),
             mfgDate: mfgDate || null,
@@ -351,6 +372,22 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
 
               {actionType === "add" && batchChoice === NEW_BATCH && (
                 <div className="space-y-3">
+                  <div>
+                    <label className="text-[12.5px] font-semibold text-slate-600 mb-1.5 block">
+                      Batch No *
+                    </label>
+                    <BatchNoField
+                      value={batchNo}
+                      productId={item._id}
+                      disabled={loading}
+                      onChange={setBatchNo}
+                    />
+                    {errors.batchNo && (
+                      <p className="text-[11.5px] text-red-600 mt-1">
+                        {errors.batchNo}
+                      </p>
+                    )}
+                  </div>
                   {isBarcodeEnabled && (
                     <div>
                       <label className="text-[12.5px] font-semibold text-slate-600 mb-1.5 block">
@@ -362,6 +399,7 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
                         onChange={(v, generated) => {
                           setBarcode(v);
                           setBarcodeGenerated(Boolean(generated));
+                          if (generated && !batchNo) setBatchNo(v);
                         }}
                       />
                     </div>
@@ -400,7 +438,7 @@ export default function AdjustStockModal({ open, onClose, item, onAdjusted }) {
                     </p>
                   )}
                   <p className="text-[11px] text-slate-400">
-                    Batch number will be generated automatically.
+                    Enter a batch number or click the wand to generate one.
                   </p>
                 </div>
               )}

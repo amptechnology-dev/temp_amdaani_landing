@@ -5,7 +5,13 @@ import JsBarcode from "jsbarcode";
 import { toast } from "sonner";
 import { ScanBarcode, Wand2, Printer } from "lucide-react";
 import api from "../../utils/api";
-import { daysUntil, formatDate, isValidObjectId } from "../../utils/batch";
+import {
+  daysUntil,
+  formatDate,
+  isValidObjectId,
+  isValidBatchNo,
+  BATCH_NO_FORMAT_MSG,
+} from "../../utils/batch";
 
 /* ---------- Expiry badge ---------- */
 export function ExpiryBadge({ expiryDate }) {
@@ -144,6 +150,68 @@ export function BarcodeField({
         <div className="mt-1 overflow-hidden">
           <BarcodeSvg value={value} height={28} />
         </div>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Batch No field (manual type / generate) ---------- */
+export function BatchNoField({
+  value,
+  onChange,
+  productId,
+  compact = false,
+  disabled = false,
+}) {
+  const [busy, setBusy] = useState(false);
+
+  const generate = async () => {
+    try {
+      setBusy(true);
+      const q = isValidObjectId(productId) ? `?productId=${productId}` : "";
+      const res = await api.get(`/batch/generate-batch-no${q}`);
+      const no = res?.data?.batchNo;
+      if (!no) throw new Error("no batch no");
+      onChange(no);
+    } catch {
+      toast.error("Could not generate batch number");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const invalid = Boolean(value?.trim()) && !isValidBatchNo(value);
+
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-1.5 min-w-0">
+        <input
+          value={value || ""}
+          onChange={(e) => onChange(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && e.preventDefault()}
+          placeholder="Enter batch no"
+          maxLength={50}
+          disabled={disabled}
+          className={`min-w-0 px-2 border rounded-md bg-white focus:outline-none focus:ring-1 disabled:bg-slate-100 ${
+            invalid
+              ? "border-red-400 focus:ring-red-400"
+              : "border-slate-200 focus:ring-blue-500"
+          } ${compact ? "h-8 w-32 text-xs" : "h-9 flex-1 text-sm"}`}
+        />
+        <button
+          type="button"
+          onClick={generate}
+          disabled={busy || disabled}
+          title="Generate batch number"
+          className="w-8 h-8 shrink-0 flex items-center justify-center rounded-md border border-slate-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50"
+        >
+          <Wand2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+      {invalid && (
+        <p className="text-[10.5px] text-red-500 mt-0.5">
+          {BATCH_NO_FORMAT_MSG}
+        </p>
       )}
     </div>
   );
