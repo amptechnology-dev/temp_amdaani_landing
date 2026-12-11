@@ -25,6 +25,7 @@ import {
   Eye,
   ChefHat,
   Wallet,
+  Truck
 } from "lucide-react";
 
 import api from "../../utils/api";
@@ -69,6 +70,7 @@ import {
 } from "../../utils/generateThermalKOT";
 import { generateInvoicePdfBlob } from "../../utils/invoicePdf";
 import PaymentTransactionsPage from "./PaymentTransactionsPage";
+import ChallanDialog from "./ChallanDialog";
 
 const isLocked = (inv) =>
   Boolean(inv?.isEditLocked) || Number(inv?.dueCollectedAmount) > 0;
@@ -138,6 +140,7 @@ export default function InvoiceListPage({
   const previewParamsRef = useRef(null);
   const [isCancelling, setIsCancelling] = useState(false);
   const [viewingPayments, setViewingPayments] = useState(null);
+  const [challanOpen, setChallanOpen] = useState(false);
 
   const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -1309,6 +1312,17 @@ export default function InvoiceListPage({
               <Button
                 size="sm"
                 variant="outline"
+                onClick={() => setChallanOpen(true)}
+                disabled={activePreviewStatus === "cancelled"}
+                className="text-blue-700 border-blue-200 hover:bg-blue-50"
+              >
+                <Truck className="w-3.5 h-3.5 mr-1.5" />
+                Challan
+              </Button>
+
+              <Button
+                size="sm"
+                variant="outline"
                 onClick={handleThermalPreview}
                 className="text-purple-600 border-purple-200 hover:bg-purple-50"
               >
@@ -1463,6 +1477,12 @@ export default function InvoiceListPage({
           </div>
         </DialogContent>
       </Dialog>
+
+      <ChallanDialog
+        open={challanOpen}
+        onClose={() => setChallanOpen(false)}
+        invoiceId={activePreviewId}
+      />
 
       <AlertDialog open={showCancelConfirm} onOpenChange={setShowCancelConfirm}>
         <AlertDialogContent>

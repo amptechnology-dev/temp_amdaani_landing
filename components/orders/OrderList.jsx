@@ -19,11 +19,16 @@ import {
   CheckCircle2,
   User,
   Printer,
+  Layers,
+  ScrollText,
 } from "lucide-react";
 
 import api from "../../utils/api";
 import { useAuth } from "../../context/AuthContext";
-import { generateRunningSheetHTML } from "../../utils/runningSheetTemplate";
+import {
+  generateRunningSheetHTML,
+  generateChallanHTML,
+} from "../../utils/runningSheetTemplate";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -125,6 +130,20 @@ const getOrderTotal = (o) => {
     0,
   );
 };
+
+const errMsg = (err, fb) =>
+  err?.response?.data?.errors?.[0]?.message ||
+  err?.response?.data?.message ||
+  err?.message ||
+  fb;
+
+function AddedTag() {
+  return (
+    <span className="ml-1.5 inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 align-middle">
+      Added at invoice
+    </span>
+  );
+}
 
 function StatusBadge({ status }) {
   const meta = STATUS_META[status] || STATUS_META.order_taken;
@@ -287,7 +306,10 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
             </div>
             <div>
               <label className="text-xs font-medium text-slate-500 mb-1 block">
-                Challan No <span className="text-slate-300">(optional)</span>
+                Challan No{" "}
+                <span className="text-slate-300">
+                  (single order only, else auto)
+                </span>
               </label>
               <input
                 value={form.challanNo}
@@ -369,6 +391,7 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
                                 <span className="ml-1 text-xs text-slate-400">
                                   {it.unit}
                                 </span>
+                                {it.addedInInvoice && <AddedTag />}
                               </td>
                               <td className="px-3 py-2 text-right text-slate-600">
                                 {fmtQty(it.invoicedQty)}
@@ -462,6 +485,10 @@ export default function OrderListPage({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [sheetHtml, setSheetHtml] = useState("");
   const sheetRef = useRef(null);
+
+  const [sheetTitle, setSheetTitle] = useState("Loading Sheet");
+  const [docBusy, setDocBusy] = useState(null);
+  const [sheetsOpen, setSheetsOpen] = useState(false);
 
   const staffOptions = useMemo(() => {
     const m = new Map();
@@ -582,18 +609,69 @@ export default function OrderListPage({
     setDeliverOpen(true);
   };
 
-  const showRunningSheet = async (result) => {
+  const getFreshStore = async () => {
     let store = contextStoredata || {};
     try {
-      // fresh store, so watermark settings are never stale
       const r = await api.get("/store");
       const d = r?.data?.data || r?.data;
       if (d && typeof d === "object") store = { ...store, ...d };
     } catch {
       /* use context store */
     }
+    return store;
+  };
+
+  const showRunningSheet = async (result) => {
+    const store = await getFreshStore();
+    setSheetTitle(
+      result?.sheetNumber
+        ? `Loading Sheet #${result.sheetNumber}`
+        : "Loading Sheet",
+    );
     setSheetHtml(generateRunningSheetHTML({ storedata: store, result }));
     setSheetOpen(true);
+  };
+
+  const showChallan = async (challan) => {
+    const store = await getFreshStore();
+    setSheetTitle(`Delivery Challan #${challan?.challanNumber || ""}`);
+    setSheetHtml(generateChallanHTML({ storedata: store, challan }));
+    setSheetOpen(true);
+  };
+
+  // সব order মিলিয়ে total loading sheet
+  const openFullSheet = async (sheetId) => {
+    const key = `sheet:${sheetId}`;
+    try {
+      setDocBusy(key);
+      const res = await api.get(`/order/loading-sheet/${sheetId}`);
+      if (res?.success === false) throw new Error(res?.message || "Failed");
+      await showRunningSheet(res?.data?.data || res?.data);
+    } catch (err) {
+      toast.error(errMsg(err, "Failed to load loading sheet"));
+    } finally {
+      setDocBusy(null);
+    }
+  };
+
+  // Delivery-র challan (পুরোনো delivery হলে backend নতুন বানিয়ে দেয়)
+  const openDeliveryChallan = async (d) => {
+    if (!detail?._id || !d?._id) return;
+    const key = `challan:${d._id}`;
+    try {
+      setDocBusy(key);
+      const res = await api.post(`/order/challan/${detail._id}/${d._id}`);
+      if (res?.success === false) throw new Error(res?.message || "Failed");
+      await showChallan(res?.data?.data || res?.data);
+      if (!d.challan) {
+        const r = await api.get(`/order/id/${detail._id}`);
+        setDetail(r?.data?.data || r?.data || detail);
+      }
+    } catch (err) {
+      toast.error(errMsg(err, "Failed to load challan"));
+    } finally {
+      setDocBusy(null);
+    }
   };
 
   const submitDelivery = async (payload) => {
@@ -624,6 +702,7 @@ export default function OrderListPage({
     }
   };
 
+  // শুধু এই order-এর অংশ
   const reprintSheet = (d) =>
     showRunningSheet({
       deliveredAt: d.deliveredAt,
@@ -633,6 +712,7 @@ export default function OrderListPage({
       orders: [
         {
           orderNumber: detail.orderNumber,
+          customerName: detail.customerName,
           invoiceNumber:
             d.invoiceNumber || detail.invoiceDetails?.invoiceNumber || "",
           items: d.items || [],
@@ -670,6 +750,15 @@ export default function OrderListPage({
           </div>
         </div>
         <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-sm h-9"
+            onClick={() => setSheetsOpen(true)}
+          >
+            <Layers className="w-4 h-4 mr-1.5" />
+            Loading Sheets
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -1141,9 +1230,10 @@ export default function OrderListPage({
                           </td>
                           <td className="px-4 py-2.5 font-medium text-slate-800">
                             {getItemName(it)}
+                            {it.addedInInvoice && <AddedTag />}
                           </td>
                           <td className="px-3 py-2.5 text-right text-slate-600">
-                            {fmtQty(it.quantity)}
+                            {it.addedInInvoice ? "-" : fmtQty(it.quantity)}
                           </td>
                           {showQtyCols && (
                             <>
@@ -1224,25 +1314,75 @@ export default function OrderListPage({
                               {safe(d.lorryNumber)}
                             </td>
                             <td className="px-3 py-2 text-slate-600">
-                              {(d.items || [])
-                                .map((x) => {
-                                  const b = (x.batches || [])
-                                    .map((y) => `B${y.batchNo}: ${fmtQty(y.quantity)}`)
-                                    .join(", ");
-                                  return `${x.name} × ${fmtQty(x.quantity)}${b ? ` (${b})` : ""}`;
-                                })
-                                .join(", ")}
+                              <div className="space-y-1">
+                                {(d.items || []).map((x, k) => (
+                                  <div key={k}>
+                                    <span className="font-medium text-slate-700">
+                                      {x.name}
+                                    </span>{" "}
+                                    × {fmtQty(x.quantity)}
+                                    {x.addedInInvoice && <AddedTag />}
+                                    {(x.batches || []).length > 0 && (
+                                      <div className="text-[11px] text-slate-400">
+                                        {x.batches
+                                          .map(
+                                            (y) =>
+                                              `Batch ${y.batchNo}: ${fmtQty(y.quantity)}`,
+                                          )
+                                          .join(", ")}
+                                      </div>
+                                    )}
+                                  </div>
+                                ))}
+                              </div>
+                              {d.challanNo && (
+                                <div className="mt-1 text-[11px] text-slate-400">
+                                  Challan: {d.challanNo}
+                                </div>
+                              )}
                             </td>
                             <td className="px-4 py-2 text-right">
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                className="h-7 px-2 text-xs"
-                                onClick={() => reprintSheet(d)}
-                              >
-                                <Printer className="w-3 h-3 mr-1" />
-                                Loading Sheet
-                              </Button>
+                              <div className="flex flex-col items-end gap-1">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-xs"
+                                  onClick={() => reprintSheet(d)}
+                                >
+                                  <Printer className="w-3 h-3 mr-1" />
+                                  Loading Sheet
+                                </Button>
+                                {d.loadingSheet && (
+                                  <Button
+                                    size="sm"
+                                    variant="outline"
+                                    className="h-7 px-2 text-xs"
+                                    disabled={
+                                      docBusy === `sheet:${d.loadingSheet}`
+                                    }
+                                    onClick={() =>
+                                      openFullSheet(d.loadingSheet)
+                                    }
+                                  >
+                                    <Layers className="w-3 h-3 mr-1" />
+                                    Full Sheet
+                                  </Button>
+                                )}
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-7 px-2 text-xs text-blue-700 border-blue-200"
+                                  disabled={docBusy === `challan:${d._id}`}
+                                  onClick={() => openDeliveryChallan(d)}
+                                >
+                                  {docBusy === `challan:${d._id}` ? (
+                                    <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                                  ) : (
+                                    <ScrollText className="w-3 h-3 mr-1" />
+                                  )}
+                                  Challan
+                                </Button>
+                              </div>
                             </td>
                           </tr>
                         ))}
@@ -1273,7 +1413,7 @@ export default function OrderListPage({
         <DialogContent className="max-w-5xl w-full h-[92vh] p-0 flex flex-col overflow-hidden gap-0">
           <DialogHeader className="px-5 py-3 border-b shrink-0 space-y-2.5">
             <DialogTitle className="text-base md:text-lg font-semibold text-slate-800">
-              Loading Sheet
+              {sheetTitle}
             </DialogTitle>
             <div className="flex gap-2">
               <Button size="sm" variant="outline" onClick={printSheet}>
@@ -1294,7 +1434,193 @@ export default function OrderListPage({
           </div>
         </DialogContent>
       </Dialog>
+      <LoadingSheetsDialog
+        open={sheetsOpen}
+        onClose={() => setSheetsOpen(false)}
+        onView={openFullSheet}
+        busyKey={docBusy}
+      />
     </div>
+  );
+}
+
+// সব loading sheet-এর list (multi-order delivery-র total)
+function LoadingSheetsDialog({ open, onClose, onView, busyKey }) {
+  const [list, setList] = useState([]);
+  const [loading, setLoading] = useState(false);
+  const [search, setSearch] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search]);
+
+  useEffect(() => {
+    if (!open) return;
+    const t = setTimeout(async () => {
+      setLoading(true);
+      try {
+        const res = await api.get("/order/loading-sheet", {
+          params: { page, limit: 20, search: search.trim() },
+        });
+        const d = res?.data?.data || res?.data || {};
+        setList(d.docs || []);
+        setTotalPages(d.totalPages || 1);
+      } catch {
+        toast.error("Failed to load loading sheets");
+      } finally {
+        setLoading(false);
+      }
+    }, 300);
+    return () => clearTimeout(t);
+  }, [open, page, search]);
+
+  return (
+    <Dialog open={open} onOpenChange={(v) => !v && onClose()}>
+      <DialogContent className="max-w-5xl w-full max-h-[92vh] p-0 flex flex-col overflow-hidden gap-0">
+        <DialogHeader className="px-5 py-3 border-b shrink-0 space-y-2.5">
+          <DialogTitle className="text-base md:text-lg font-semibold text-slate-800 flex items-center gap-2">
+            <Layers className="w-4 h-4 text-blue-600" />
+            Loading Sheets
+          </DialogTitle>
+          <div className="relative">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
+            <Input
+              placeholder="Search by sheet no, order, invoice, customer, vehicle…"
+              className="pl-9 h-9 text-sm rounded-lg"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+          </div>
+        </DialogHeader>
+
+        <div className="flex-1 overflow-auto bg-slate-50 p-4">
+          {loading ? (
+            <div className="flex items-center justify-center py-14 text-slate-400 text-sm">
+              <Loader2 className="w-5 h-5 mr-2 animate-spin" />
+              Loading...
+            </div>
+          ) : list.length === 0 ? (
+            <p className="text-center text-sm text-slate-400 py-14">
+              No loading sheets found
+            </p>
+          ) : (
+            <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide">
+                    <th className="text-left font-semibold px-4 py-2.5">
+                      Sheet No
+                    </th>
+                    <th className="text-left font-semibold px-3 py-2.5">
+                      Date
+                    </th>
+                    <th className="text-left font-semibold px-3 py-2.5">
+                      Delivered By
+                    </th>
+                    <th className="text-left font-semibold px-3 py-2.5">
+                      Vehicle
+                    </th>
+                    <th className="text-left font-semibold px-3 py-2.5">
+                      Orders / Invoices
+                    </th>
+                    <th className="text-right font-semibold px-3 py-2.5">
+                      Total Qty
+                    </th>
+                    <th className="px-4 py-2.5" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {list.map((s) => (
+                    <tr key={s._id} className="align-top">
+                      <td className="px-4 py-2.5 font-semibold text-slate-800 whitespace-nowrap">
+                        #{s.sheetNumber}
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-600 whitespace-nowrap">
+                        {s.deliveredAt
+                          ? format(
+                              new Date(s.deliveredAt),
+                              "dd MMM yyyy, hh:mm a",
+                            )
+                          : "-"}
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-700">
+                        {safe(s.deliveredBy)}
+                        {s.deliveredByPhone ? (
+                          <div className="text-xs text-slate-400">
+                            {s.deliveredByPhone}
+                          </div>
+                        ) : null}
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-600">
+                        {safe(s.lorryNumber)}
+                      </td>
+                      <td className="px-3 py-2.5 text-slate-600">
+                        <div className="font-medium text-slate-700">
+                          {s.totalOrders || (s.orders || []).length} order(s)
+                        </div>
+                        <div className="text-xs text-slate-400">
+                          {(s.orders || [])
+                            .map(
+                              (o) =>
+                                `#${o.orderNumber}${o.invoiceNumber ? ` → ${o.invoiceNumber}` : ""}`,
+                            )
+                            .join(", ")}
+                        </div>
+                      </td>
+                      <td className="px-3 py-2.5 text-right font-bold text-blue-600">
+                        {fmtQty(s.totalQty)}
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="h-7 px-2 text-xs"
+                          disabled={busyKey === `sheet:${s._id}`}
+                          onClick={() => onView(s._id)}
+                        >
+                          {busyKey === `sheet:${s._id}` ? (
+                            <Loader2 className="w-3 h-3 mr-1 animate-spin" />
+                          ) : (
+                            <Printer className="w-3 h-3 mr-1" />
+                          )}
+                          View
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {totalPages > 1 && (
+          <DialogFooter className="px-5 py-3 border-t shrink-0 sm:justify-between items-center">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page === 1}
+              onClick={() => setPage((p) => p - 1)}
+            >
+              Previous
+            </Button>
+            <span className="text-sm text-slate-500">
+              Page {page} of {totalPages}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={page === totalPages}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              Next
+            </Button>
+          </DialogFooter>
+        )}
+      </DialogContent>
+    </Dialog>
   );
 }
 
