@@ -145,6 +145,40 @@ function AddedTag() {
   );
 }
 
+const Req = () => <span className="text-red-500 ml-0.5">*</span>;
+const FieldError = ({ msg }) =>
+  msg ? (
+    <p className="mt-1 text-[11px] font-medium text-red-500">{msg}</p>
+  ) : null;
+const errCls = (on) => (on ? " border-red-400 ring-2 ring-red-200" : "");
+
+// Order item-এর invoice line (invoice number + batch)
+function ItemInvoiceInfo({ doc, item }) {
+  const pid = productIdOf(item);
+  const lines = (doc?.invoiceDetails?.items || []).filter(
+    (l) => String(l.product) === pid,
+  );
+  if (!lines.length) return null;
+  const invNo = doc?.invoiceDetails?.invoiceNumber;
+  const invQty = lines.reduce((s, l) => s + num(l.quantity), 0);
+  return (
+    <div className="mt-1 space-y-0.5 text-[11px] font-normal">
+      {invNo && (
+        <div className="text-blue-600">
+          Invoice: {invNo} (Qty {fmtQty(invQty)})
+        </div>
+      )}
+      {lines
+        .filter((l) => l.batchNo)
+        .map((l, k) => (
+          <div key={k} className="text-slate-400">
+            Batch {l.batchNo} : {fmtQty(l.quantity)}
+          </div>
+        ))}
+    </div>
+  );
+}
+
 function StatusBadge({ status }) {
   const meta = STATUS_META[status] || STATUS_META.order_taken;
   return <Badge className={`text-[11px] ${meta.cls}`}>{meta.label}</Badge>;
@@ -158,7 +192,6 @@ const STATUS_FILTERS = [
 const inputCls =
   "w-full h-9 px-3 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 bg-white";
 
-// ── Delivery dialog (one or many orders, per item quantity) ─────────────
 function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
   const [form, setForm] = useState({
     deliveredBy: "",
@@ -168,9 +201,15 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
     challanDate: "",
   });
   const [qty, setQty] = useState({});
+  const [errors, setErrors] = useState({});
+  const fieldRefs = useRef({});
+  const setRef = (k) => (el) => {
+    if (el) fieldRefs.current[k] = el;
+  };
 
   useEffect(() => {
     if (!open) return;
+    setErrors({});
     setForm({
       deliveredBy: "",
       deliveredByPhone: "",
@@ -188,14 +227,36 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
     setQty(initial);
   }, [open, orders]);
 
-  const setField = (k) => (e) =>
+  const clearErr = (key) =>
+    setErrors((p) => {
+      if (!p[key]) return p;
+      const next = { ...p };
+      delete next[key];
+      return next;
+    });
+
+  // error field-এ scroll + focus
+  const fail = (key, msg) => {
+    setErrors({ [key]: msg });
+    toast.error(msg);
+    const el = fieldRefs.current[key];
+    if (el) {
+      el.scrollIntoView({ behavior: "smooth", block: "center" });
+      setTimeout(() => el.focus?.({ preventScroll: true }), 350);
+    }
+  };
+
+  const setField = (k) => (e) => {
     setForm((p) => ({ ...p, [k]: e.target.value }));
+    clearErr(k);
+  };
 
   const changeQty = (key, raw) => {
     let v = raw.replace(/[^\d.]/g, "");
     const parts = v.split(".");
     if (parts.length > 2) v = parts[0] + "." + parts.slice(1).join("");
     setQty((p) => ({ ...p, [key]: v }));
+    clearErr(`qty:${key}`);
   };
 
   const clampQty = (key, pending) =>
@@ -212,18 +273,22 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
 
   const submit = () => {
     if (!form.deliveredBy.trim())
-      return toast.error("Delivered By is required");
+      return fail("deliveredBy", "Delivered By is required");
     if (!/^\d{10}$/.test(form.deliveredByPhone.trim()))
-      return toast.error("Enter a valid 10 digit phone number");
+      return fail("deliveredByPhone", "Enter a valid 10 digit phone number");
 
     const entries = [];
+    let firstPendingKey = null;
     for (const o of orders) {
       const items = [];
       for (const it of o.items || []) {
-        const q = parseFloat(qty[`${o._id}:${productIdOf(it)}`]) || 0;
+        const key = `${o._id}:${productIdOf(it)}`;
+        if (!firstPendingKey && itemPending(it) > 0) firstPendingKey = key;
+        const q = parseFloat(qty[key]) || 0;
         if (!(q > 0)) continue;
         if (q > itemPending(it) + 1e-9) {
-          return toast.error(
+          return fail(
+            `qty:${key}`,
             `${getItemName(it)}: only ${fmtQty(itemPending(it))} pending in #${o.orderNumber}`,
           );
         }
@@ -232,7 +297,10 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
       if (items.length) entries.push({ order: o._id, items });
     }
     if (!entries.length)
-      return toast.error("Enter a delivery quantity for at least one item");
+      return fail(
+        firstPendingKey ? `qty:${firstPendingKey}` : "deliveredBy",
+        "Enter a delivery quantity for at least one item",
+      );
 
     const payload = {
       deliveredBy: form.deliveredBy.trim(),
@@ -259,33 +327,40 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
           <div className="grid grid-cols-2 md:grid-cols-3 gap-3 bg-white border border-slate-200 rounded-xl p-4">
             <div>
               <label className="text-xs font-medium text-slate-500 mb-1 block">
-                Delivered By *
+                Delivered By
+                <Req />
               </label>
               <input
+                ref={setRef("deliveredBy")}
                 value={form.deliveredBy}
                 onChange={setField("deliveredBy")}
                 placeholder="Delivery person name"
-                className={inputCls}
+                className={inputCls + errCls(errors.deliveredBy)}
                 autoFocus
               />
+              <FieldError msg={errors.deliveredBy} />
             </div>
             <div>
               <label className="text-xs font-medium text-slate-500 mb-1 block">
-                Phone Number *
+                Phone Number
+                <Req />
               </label>
               <input
+                ref={setRef("deliveredByPhone")}
                 value={form.deliveredByPhone}
-                onChange={(e) =>
+                onChange={(e) => {
                   setForm((p) => ({
                     ...p,
                     deliveredByPhone: e.target.value.replace(/\D/g, ""),
-                  }))
-                }
+                  }));
+                  clearErr("deliveredByPhone");
+                }}
                 maxLength={10}
                 inputMode="numeric"
                 placeholder="10 digit mobile"
-                className={inputCls}
+                className={inputCls + errCls(errors.deliveredByPhone)}
               />
+              <FieldError msg={errors.deliveredByPhone} />
             </div>
             <div>
               <label className="text-xs font-medium text-slate-500 mb-1 block">
@@ -314,7 +389,7 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
               <input
                 value={form.challanNo}
                 onChange={setField("challanNo")}
-                placeholder="e.g. CH-1001"
+                placeholder="Auto"
                 className={inputCls}
               />
             </div>
@@ -365,8 +440,9 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
                         <th className="text-right font-semibold px-3 py-2">
                           Pending
                         </th>
-                        <th className="text-right font-semibold px-4 py-2 w-32">
+                        <th className="text-right font-semibold px-4 py-2 w-36">
                           Deliver Now
+                          <Req />
                         </th>
                       </tr>
                     </thead>
@@ -383,6 +459,7 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
                       ) : (
                         pendingItems.map((it) => {
                           const key = `${o._id}:${productIdOf(it)}`;
+                          const ek = `qty:${key}`;
                           const pending = itemPending(it);
                           return (
                             <tr key={key}>
@@ -404,14 +481,24 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
                               </td>
                               <td className="px-4 py-2">
                                 <input
+                                  ref={setRef(ek)}
                                   value={qty[key] ?? ""}
                                   onChange={(e) =>
                                     changeQty(key, e.target.value)
                                   }
                                   onBlur={() => clampQty(key, pending)}
                                   inputMode="decimal"
-                                  className="w-24 h-8 text-right px-2 border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 ml-auto block"
+                                  className={`w-24 h-8 text-right px-2 border rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500 ml-auto block ${
+                                    errors[ek]
+                                      ? "border-red-400 ring-2 ring-red-200"
+                                      : "border-slate-200"
+                                  }`}
                                 />
+                                {errors[ek] && (
+                                  <p className="mt-1 text-[11px] text-right font-medium text-red-500">
+                                    {errors[ek]}
+                                  </p>
+                                )}
                               </td>
                             </tr>
                           );
@@ -922,27 +1009,25 @@ export default function OrderListPage({
                       className="w-4 h-4 accent-blue-600"
                     />
                   </th>
-                  <th className="text-left font-semibold px-3 py-2 w-8">#</th>
-                  <th className="text-left font-semibold px-3 py-2">Order #</th>
-                  <th className="text-left font-semibold px-3 py-2">
-                    Customer
+                  <th className="text-left font-semibold px-3 py-2 w-14">
+                    SL No
                   </th>
                   <th className="text-left font-semibold px-3 py-2">
-                    Created By
+                    Order No
                   </th>
                   <th className="text-left font-semibold px-3 py-2">
                     Order Date
                   </th>
                   <th className="text-left font-semibold px-3 py-2">
+                    Staff Name
+                  </th>
+                  <th className="text-left font-semibold px-3 py-2">
                     Delivery Date
                   </th>
+                  <th className="text-right font-semibold px-3 py-2">Amount</th>
                   <th className="text-center font-semibold px-3 py-2">
                     Status
                   </th>
-                  <th className="text-right font-semibold px-3 py-2">
-                    Delivered / Invoiced
-                  </th>
-                  <th className="text-right font-semibold px-3 py-2">Amount</th>
                   <th className="text-center font-semibold px-3 py-2">
                     Action
                   </th>
@@ -973,54 +1058,59 @@ export default function OrderListPage({
                           />
                         )}
                       </td>
+
+                      {/* SL No */}
                       <td className="px-3 py-2 text-slate-400 text-sm align-middle">
                         {(page - 1) * limit + index + 1}
                       </td>
-                      <td className="px-3 py-2 text-slate-700 italic font-medium text-sm align-middle whitespace-nowrap">
-                        #{o.orderNumber}
-                      </td>
-                      <td className="px-3 py-2 align-middle">
-                        <div className="font-medium text-slate-800 truncate text-sm">
-                          {getCustomerName(o)}
+
+                      {/* Order No (নিচে ছোট করে customer) */}
+                      <td className="px-3 py-2 align-middle whitespace-nowrap">
+                        <div className="text-slate-800 font-semibold text-sm">
+                          #{o.orderNumber}
                         </div>
-                        {getCustomerMobile(o) && (
-                          <div className="flex items-center gap-1 text-xs text-slate-400">
-                            <Phone className="w-3 h-3" />
-                            {getCustomerMobile(o)}
-                          </div>
-                        )}
+                        <div className="text-xs text-slate-400 truncate max-w-[180px]">
+                          {getCustomerName(o)}
+                          {getCustomerMobile(o)
+                            ? ` · ${getCustomerMobile(o)}`
+                            : ""}
+                        </div>
                       </td>
+
+                      {/* Order Date (calendar icon ছাড়া) */}
+                      <td className="px-3 py-2 text-slate-600 text-sm align-middle whitespace-nowrap">
+                        {fmtDate(o.orderDate || o.createdAt)}
+                      </td>
+
+                      {/* Staff Name */}
                       <td className="px-3 py-2 text-slate-600 text-sm align-middle whitespace-nowrap">
                         <span className="flex items-center gap-1.5">
                           <User className="w-3.5 h-3.5 text-slate-400" />
                           {getCreatedByName(o)}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-slate-500 text-sm align-middle whitespace-nowrap">
+
+                      {/* Delivery Date */}
+                      <td className="px-3 py-2 text-slate-600 text-sm align-middle whitespace-nowrap">
                         <span className="flex items-center gap-1.5">
-                          <Calendar className="w-3.5 h-3.5" />
-                          {fmtDate(o.orderDate || o.createdAt)}
-                        </span>
-                      </td>
-                      <td className="px-3 py-2 text-slate-500 text-sm align-middle whitespace-nowrap">
-                        <span className="flex items-center gap-1.5">
-                          <Truck className="w-3.5 h-3.5" />
+                          <Truck className="w-3.5 h-3.5 text-slate-400" />
                           {fmtDate(getDeliveryDate(o))}
                         </span>
                       </td>
-                      <td className="px-3 py-2 text-center align-middle">
-                        <StatusBadge status={st} />
-                      </td>
-                      <td className="px-3 py-2 text-right text-sm align-middle whitespace-nowrap text-slate-600">
-                        {SHOW_QTY_STATUS.includes(st)
-                          ? `${fmtQty(sumItems(o, "deliveredQty"))} / ${fmtQty(sumItems(o, "invoicedQty"))}`
-                          : "-"}
-                      </td>
+
+                      {/* Amount */}
                       <td className="px-3 py-2 text-right align-middle whitespace-nowrap">
                         <span className="text-blue-600 font-bold text-sm">
                           {currency(getOrderTotal(o))}
                         </span>
                       </td>
+
+                      {/* Status */}
+                      <td className="px-3 py-2 text-center align-middle">
+                        <StatusBadge status={st} />
+                      </td>
+
+                      {/* Action */}
                       <td
                         className="px-3 py-2 text-center align-middle whitespace-nowrap"
                         onClick={(e) => e.stopPropagation()}
@@ -1231,6 +1321,7 @@ export default function OrderListPage({
                           <td className="px-4 py-2.5 font-medium text-slate-800">
                             {getItemName(it)}
                             {it.addedInInvoice && <AddedTag />}
+                            <ItemInvoiceInfo doc={detail} item={it} />
                           </td>
                           <td className="px-3 py-2.5 text-right text-slate-600">
                             {it.addedInInvoice ? "-" : fmtQty(it.quantity)}
@@ -1322,6 +1413,12 @@ export default function OrderListPage({
                                     </span>{" "}
                                     × {fmtQty(x.quantity)}
                                     {x.addedInInvoice && <AddedTag />}
+                                    {d.invoiceNumber && (
+                                      <div className="text-[11px] text-blue-600">
+                                        Invoice: {d.invoiceNumber} (Qty{" "}
+                                        {fmtQty(x.quantity)})
+                                      </div>
+                                    )}
                                     {(x.batches || []).length > 0 && (
                                       <div className="text-[11px] text-slate-400">
                                         {x.batches
@@ -1558,13 +1655,16 @@ function LoadingSheetsDialog({ open, onClose, onView, busyKey }) {
                       </td>
                       <td className="px-3 py-2.5 text-slate-600">
                         <div className="font-medium text-slate-700">
-                          {s.totalOrders || (s.orders || []).length} order(s)
+                          {s.source === "invoice"
+                            ? "Direct Invoice"
+                            : `${s.totalOrders || (s.orders || []).length} order(s)`}
                         </div>
                         <div className="text-xs text-slate-400">
                           {(s.orders || [])
-                            .map(
-                              (o) =>
-                                `#${o.orderNumber}${o.invoiceNumber ? ` → ${o.invoiceNumber}` : ""}`,
+                            .map((o) =>
+                              o.orderNumber
+                                ? `#${o.orderNumber}${o.invoiceNumber ? ` → ${o.invoiceNumber}` : ""}`
+                                : `Invoice ${o.invoiceNumber || "-"}${o.customerName ? ` (${o.customerName})` : ""}`,
                             )
                             .join(", ")}
                         </div>

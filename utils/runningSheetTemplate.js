@@ -4,7 +4,9 @@ const esc = (value) =>
   String(value ?? "").replace(
     /[&<>"']/g,
     (c) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c],
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
   );
 
 const qtyText = (v) =>
@@ -53,7 +55,7 @@ const UNIT_CHARS = 10;
 const SUB_CHARS = 70;
 const PARTY_MM = 22; // challan-এর customer block
 
-// Same product একাধিক order-এ থাকলে এক line, qty + batch + invoice merge
+// Same product একাধিক order-এ থাকলে এক line; qty + batch + invoice(qty) merge
 const buildRows = (orders = [], withInvoice = true) => {
   const map = new Map();
 
@@ -69,19 +71,23 @@ const buildRows = (orders = [], withInvoice = true) => {
           hsn: it.hsn || "",
           quantity: 0,
           batchMap: new Map(),
-          invoices: new Set(),
+          invoices: new Map(), // invoiceNo -> qty
           addedInInvoice: false,
         };
         map.set(key, row);
       }
-      row.quantity += Number(it.quantity || 0);
-      if (inv) row.invoices.add(inv);
+      const q = Number(it.quantity || 0);
+      row.quantity += q;
+      if (inv) row.invoices.set(inv, (row.invoices.get(inv) || 0) + q);
       if (it.addedInInvoice) row.addedInInvoice = true;
       if (!row.hsn && it.hsn) row.hsn = it.hsn;
       (it.batches || []).forEach((b) => {
         const no = String(b.batchNo || "").trim();
         if (!no) return;
-        row.batchMap.set(no, (row.batchMap.get(no) || 0) + Number(b.quantity || 0));
+        row.batchMap.set(
+          no,
+          (row.batchMap.get(no) || 0) + Number(b.quantity || 0),
+        );
       });
     });
   });
@@ -93,7 +99,10 @@ const buildRows = (orders = [], withInvoice = true) => {
       hsn: r.hsn,
       quantity: r.quantity,
       addedInInvoice: r.addedInInvoice,
-      invoiceText: [...r.invoices].join(", "),
+      // e.g. "ANYTH-2627-1021 (Qty 5), ANYTH-2627-1022 (Qty 3)"
+      invoiceText: [...r.invoices.entries()]
+        .map(([no, q]) => `${no} (Qty ${qtyText(q)})`)
+        .join(", "),
       batches: [...r.batchMap.entries()].map(([batchNo, quantity]) => ({
         batchNo,
         quantity,
@@ -133,12 +142,20 @@ const renderDocument = ({
   const wmText = String(storedata.settings?.watermarkText ?? "").trim();
   const wmOrientation = storedata.settings?.watermarkOrientation;
   const wmAngle =
-    wmOrientation === "horizontal" ? 0 : wmOrientation === "vertical" ? -90 : -35;
+    wmOrientation === "horizontal"
+      ? 0
+      : wmOrientation === "vertical"
+        ? -90
+        : -35;
   const wmType = storedata.settings?.watermarkType || "text";
   const wmImage = String(storedata.watermarkImageUrl || "").trim();
   const useImage = wmType === "image" && Boolean(wmImage);
   const wmWidth =
-    wmOrientation === "vertical" ? PAGE_H - 30 : wmOrientation === "horizontal" ? 185 : 210;
+    wmOrientation === "vertical"
+      ? PAGE_H - 30
+      : wmOrientation === "horizontal"
+        ? 185
+        : 210;
   const wmFont = wmText ? fitFontSize(wmText, wmWidth) : 0;
 
   const watermark = useImage
@@ -166,7 +183,8 @@ const renderDocument = ({
     r.batches.length +
     (showHsn && r.hsn ? 1 : 0) +
     (r.invoiceText ? Math.ceil(r.invoiceText.length / SUB_CHARS) : 0);
-  const heightOf = (r) => ROW_MM + (linesOf(r) - 1) * WRAP_MM + subLinesOf(r) * SUB_MM;
+  const heightOf = (r) =>
+    ROW_MM + (linesOf(r) - 1) * WRAP_MM + subLinesOf(r) * SUB_MM;
   const heightSum = (list) => list.reduce((s, e) => s + heightOf(e.row), 0);
 
   const taglineExtra = storedata.tagline ? 3 : 0;
@@ -230,11 +248,16 @@ const renderDocument = ({
     const sub = [
       showHsn && row.hsn ? `<div class="sub">HSN: ${esc(row.hsn)}</div>` : "",
       ...row.batches.map(
-        (b) => `<div class="sub">Batch ${esc(b.batchNo)} : ${qtyText(b.quantity)}</div>`,
+        (b) =>
+          `<div class="sub">Batch ${esc(b.batchNo)} : ${qtyText(b.quantity)}</div>`,
       ),
-      row.invoiceText ? `<div class="sub inv">Invoice: ${esc(row.invoiceText)}</div>` : "",
+      row.invoiceText
+        ? `<div class="sub inv">Invoice: ${esc(row.invoiceText)}</div>`
+        : "",
     ].join("");
-    const tag = row.addedInInvoice ? `<span class="tag">Added at invoice</span>` : "";
+    const tag = row.addedInInvoice
+      ? `<span class="tag">Added at invoice</span>`
+      : "";
     return `<tr class="item"><td>${index + 1}</td><td class="name">${esc(row.name)}${tag}${sub}</td><td>${esc(row.unit)}</td><td class="qty">${qtyText(row.quantity)}</td></tr>`;
   };
 
@@ -321,24 +344,40 @@ const renderDocument = ({
   </body></html>`;
 };
 
-// ================= LOADING SHEET =================
 export const generateRunningSheetHTML = ({ storedata = {}, result = {} }) => {
   const orders = result.orders || [];
-  const rows = buildRows(orders, true); // item-এর নিচে invoice number
+  const rows = buildRows(orders, true);
   const when = toDate(result.deliveredAt);
 
-  const orderText = orders
-    .map((o) => `${o.orderNumber || "-"}${o.customerName ? ` (${o.customerName})` : ""}`)
+  const isInvoiceSheet =
+    result.source === "invoice" ||
+    (orders.length > 0 && orders.every((o) => !o.orderNumber));
+
+  const refText = orders
+    .map((o) => {
+      const ref = (isInvoiceSheet ? o.invoiceNumber : o.orderNumber) || "-";
+      return `${ref}${o.customerName ? ` (${o.customerName})` : ""}`;
+    })
     .join(", ");
 
   const metaCells = [
-    ...(result.sheetNumber ? [{ label: "Sheet No", value: result.sheetNumber }] : []),
+    ...(result.sheetNumber
+      ? [{ label: "Sheet No", value: result.sheetNumber }]
+      : []),
     { label: "Delivery Date", value: format(when, "dd-MMM-yyyy") },
     { label: "Delivery Time", value: format(when, "hh:mm a") },
     { label: "Vehicle No", value: result.lorryNumber || "-" },
     { label: "Delivered By", value: result.deliveredBy || "-" },
-    { label: "Phone", value: result.deliveredByPhone || "-", span: result.sheetNumber ? 1 : 2 },
-    { label: `Orders (${orders.length})`, value: orderText || "-", span: 3 },
+    {
+      label: "Phone",
+      value: result.deliveredByPhone || "-",
+      span: result.sheetNumber ? 1 : 2,
+    },
+    {
+      label: `${isInvoiceSheet ? "Invoices" : "Orders"} (${orders.length})`,
+      value: refText || "-",
+      span: 3,
+    },
   ];
 
   return renderDocument({
@@ -360,10 +399,16 @@ export const generateChallanHTML = ({ storedata = {}, challan = {} }) => {
     { label: "Challan No", value: challan.challanNumber || "-" },
     { label: "Challan Date", value: format(when, "dd-MMM-yyyy") },
     { label: "Invoice No", value: challan.invoiceNumber || "-" },
-    ...(challan.orderNumber ? [{ label: "Order No", value: challan.orderNumber }] : []),
+    ...(challan.orderNumber
+      ? [{ label: "Order No", value: challan.orderNumber }]
+      : []),
     { label: "Vehicle No", value: challan.lorryNumber || "-" },
     { label: "Delivered By", value: challan.deliveredBy || "-" },
-    { label: "Phone", value: challan.deliveredByPhone || "-", span: challan.orderNumber ? 3 : 1 },
+    {
+      label: "Phone",
+      value: challan.deliveredByPhone || "-",
+      span: challan.orderNumber ? 3 : 1,
+    },
   ];
 
   const custAddress = challan.customerAddress || "";

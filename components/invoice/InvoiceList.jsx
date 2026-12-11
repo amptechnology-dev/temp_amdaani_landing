@@ -25,7 +25,7 @@ import {
   Eye,
   ChefHat,
   Wallet,
-  Truck
+  Truck,
 } from "lucide-react";
 
 import api from "../../utils/api";
@@ -415,6 +415,7 @@ export default function InvoiceListPage({
           gstRate,
           isTaxInclusive,
           mrp: Number(it.mrp ?? 0),
+          batchNo: it.batchNo || "",
           taxableValue,
           gstAmount,
           total,
@@ -1081,7 +1082,7 @@ export default function InvoiceListPage({
                     Status
                   </th>
                   <th className="text-right font-semibold px-3 py-2">Amount</th>
-                  <th className="text-center font-semibold px-3 py-2 w-28">
+                  <th className="text-center font-semibold px-3 py-2 w-36">
                     Action
                   </th>
                 </tr>
@@ -1157,6 +1158,18 @@ export default function InvoiceListPage({
                     >
                       <div className="flex flex-col items-center gap-0.5">
                         <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            onClick={() => handleRowClick(inv)}
+                            title="Preview Invoice"
+                            disabled={previewLoadingId === inv._id}
+                            className="flex items-center justify-center w-8 h-8 rounded-md bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors disabled:opacity-50"
+                          >
+                            {previewLoadingId === inv._id ? (
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                            ) : (
+                              <Eye className="w-3.5 h-3.5" />
+                            )}
+                          </button>
                           <button
                             onClick={() =>
                               setViewingPayments({

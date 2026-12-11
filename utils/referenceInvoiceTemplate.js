@@ -151,11 +151,11 @@ export const generateReferenceInvoiceHTML = ({
         ),
       ),
   );
-   const watermark = useImageWatermark
+  const watermark = useImageWatermark
     ? `<div class="bill-watermark" aria-hidden="true"><img class="bill-watermark-img" src="${esc(watermarkImageUrl)}" alt="" onerror="this.style.display='none'"></div>`
     : watermarkText
       ? `<div class="bill-watermark" aria-hidden="true"><span>${esc(watermarkText)}</span></div>`
-      : '';
+      : "";
   const bank = storedata.bankDetails || {};
   const address =
     typeof storedata.address === "string"
@@ -258,11 +258,15 @@ export const generateReferenceInvoiceHTML = ({
     baseRowArea + (isA4 ? 0 : 8) - summaryExtra - footerExtra - 4,
   );
 
-  // Row height in mm: one line is 4.2mm; each extra wrapped line adds about 2.8mm.
+  const batchOf = (item) => String(item.batchNo || "").trim();
   const linesOf = (item) =>
     Math.max(
       1,
-      Math.ceil(String(item.name || "").length / 30),
+      Math.ceil(
+        (String(item.name || "").length +
+          (batchOf(item) ? batchOf(item).length + 9 : 0)) /
+          30,
+      ),
       String(item.unit || "").length > 10 ? 2 : 1,
     );
   const heightOf = (item) => {
@@ -448,7 +452,10 @@ export const generateReferenceInvoiceHTML = ({
     const amount = n(item.total ?? item.subtotal);
     const cells = [
       index + 1,
-      esc(item.name),
+      esc(item.name) +
+        (batchOf(item)
+          ? ` <span class="batch-no">(Batch: ${esc(batchOf(item))})</span>`
+          : ""),
       esc(item.hsn || item.hsnCode || "-"),
       qty,
       esc(item.unit || "Piece"),
@@ -508,6 +515,7 @@ export const generateReferenceInvoiceHTML = ({
     section{min-width:0;border-right:0.5pt solid #adc3df;border-bottom:0.5pt solid #adc3df}h3{margin:0;background:#e4edf7;color:#2d5384;font-size:7pt;padding:0.7mm 2mm;border-bottom:0.5pt solid #adc3df;font-weight:800}.panel-body{padding:1mm 2mm;line-height:1.3;overflow-wrap:anywhere}.panel-body p{margin:0 0 0.4mm}.qr .panel-body{text-align:center;padding:1mm}.qr img{width:21mm;height:21mm;object-fit:contain;display:block;margin:0 auto}
     .items{width:100%;border-collapse:collapse;table-layout:fixed;font-size:7pt;margin:0}.items th{color:#2d5384;background:#e4edf7;height:5mm;font-size:7pt}.items th,.items td{border-left:0.5pt solid #adc3df;border-right:0.5pt solid #adc3df;text-align:center;padding:0.65mm 1mm;overflow-wrap:anywhere}.items th{border-top:0.5pt solid #adc3df;border-bottom:0.5pt solid #adc3df}.items .description{text-align:left;font-weight:bold}.items tbody td:last-child{font-weight:normal}.items .filler td{padding:0}.items tfoot td{background:#e4edf7;border-top:0.5pt solid #adc3df;border-bottom:0.5pt solid #adc3df;font-weight:bold;height:4.8mm}.items th:nth-child(2){text-align:left}
     .items .total-row td{background:#e4edf7;border-top:0.5pt solid #adc3df;border-bottom:0.5pt solid #adc3df;font-weight:bold;height:4.8mm}
+    .items .description .batch-no{font-weight:400 !important;font-size:6.5pt;color:#334155;white-space:nowrap}
     .items .filler td{border-bottom:none}
     .item-area{position:relative}
     .bill-watermark{position:absolute;inset:5mm;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}
