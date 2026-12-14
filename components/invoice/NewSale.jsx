@@ -131,6 +131,7 @@ export default function SalesFlow() {
   const [editInvoiceStoredata, setEditInvoiceStoredata] = useState(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sourceOrderId, setSourceOrderId] = useState(null);
+  const [sourceQuotationId, setSourceQuotationId] = useState(null);
   // Order-er original customer id — user form-e customer field edit korle
   // selectedCustomer._id clear hoye jay, tai eta alada rakha hoy.
   const [sourceCustomerId, setSourceCustomerId] = useState(null);
@@ -434,6 +435,7 @@ export default function SalesFlow() {
 
   const resetFormState = async () => {
     setSourceOrderId(null);
+    setSourceQuotationId(null);
     setSourceCustomerId(null);
     setSelectedCustomer(null);
     setCartItems([]);
@@ -558,16 +560,40 @@ export default function SalesFlow() {
     }
   };
 
+  const handleStartFromQuotation = async (id) => {
+    setIsFormLoading(true);
+    try {
+      await resetFormState();
+      const q = (await api.get(`/quotation/id/${id}`))?.data;
+      if (q?.status !== "approved") {
+        toast.error("Quotation is not approved or already invoiced");
+        return;
+      }
+      setSelectedCustomer({ ...q.customer });
+      setSourceCustomerId(String(q.customer?._id || ""));
+      setCartItems(await Promise.all(q.items.map(buildCartItemFromOrderItem)));
+      setRemarks(`Created from quotation ${q.quotationNumber}`);
+      setSourceQuotationId(q._id);
+      setStep("form");
+    } catch {
+      toast.error("Failed to load quotation");
+    } finally {
+      setIsFormLoading(false);
+    }
+  };
+
   const autoStartHandledRef = useRef(false);
 
   useEffect(() => {
     if (autoStartHandledRef.current) return;
     const orderId = searchParams.get("fromOrder");
+    const quotationId = searchParams.get("fromQuotation");
     const shouldAutoStart = searchParams.get("new") === "true";
-    if (!orderId && !shouldAutoStart) return;
+    if (!orderId && !quotationId && !shouldAutoStart) return;
 
     autoStartHandledRef.current = true;
     if (orderId) handleStartFromOrder(orderId);
+    else if (quotationId) handleStartFromQuotation(quotationId);
     else handleStartNewInvoice();
     router.replace("/dashboard/sales");
   }, [searchParams]);
@@ -655,6 +681,7 @@ export default function SalesFlow() {
 
   const handleBackToList = () => {
     setSourceOrderId(null);
+    setSourceQuotationId(null);
     setSourceCustomerId(null);
     setStep("list");
   };
@@ -873,10 +900,7 @@ export default function SalesFlow() {
       if (isEditMode) {
         res = await api.put(`/invoice/id/${existingInvoiceId}`, invoiceData);
       } else if (sourceOrderId) {
-        // ✅ Order theke invoice: /order/create-invoice/:orderId
-        // NOTE: `invoiceDate` ekhane pathano hocche na — normal invoice-er
-        // moto backend nijei date set kore. (ISO string validator-e fail korchilo.)
-        res = await api.post(`/order/create-invoice/${sourceOrderId}`, {
+        res = await api.post(`/quotation/create-invoice/${sourceQuotationId}`, {
           ...invoiceData,
           customer: selectedCustomer._id || sourceCustomerId || undefined,
           status: "active",
@@ -898,6 +922,8 @@ export default function SalesFlow() {
         setSourceOrderId(null);
         setSourceCustomerId(null);
       }
+
+      if (sourceQuotationId) setSourceQuotationId(null);
 
       const createdDoc = res?.data?.invoice || res?.data;
       const savedInvoiceId = isEditMode ? existingInvoiceId : createdDoc?._id;
@@ -1075,6 +1101,7 @@ export default function SalesFlow() {
       additionalCharges={invoiceCalculations.additionalCharges}
       setAdditionalCharges={setAdditionalCharges}
       handleSaveAndContinue={handleSaveAndContinue}
+      sourceOrderId={sourceOrderId}
     />
   );
 }

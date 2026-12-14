@@ -78,7 +78,7 @@ export const reportSubItems = [
     key: "expiry",
     requiresBatch: true,
   },
-    {
+  {
     title: "Batch Wise Stock Report",
     url: "/dashboard/reports/batch-stock",
     icon: Layers,
@@ -173,6 +173,12 @@ export const sections = [
         title: "Orders",
         url: "/dashboard/orders",
         icon: ClipboardList,
+        feature: "orders",
+      },
+      {
+        title: "Quotations",
+        url: "/dashboard/quotations",
+        icon: FileText,
         feature: "orders",
       },
       { title: "Sales", url: "/dashboard/sales", icon: Receipt },

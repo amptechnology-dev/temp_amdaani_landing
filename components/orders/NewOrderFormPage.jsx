@@ -32,14 +32,14 @@ import { useAuth } from "../../context/AuthContext";
 
 const INDIAN_STATES = indianStatesData?.states || [];
 
-const currency = (v) => `₹${Number(v || 0).toFixed(2)}`;
+export const currency = (v) => `₹${Number(v || 0).toFixed(2)}`;
 
-const formatQty = (n) =>
+export const formatQty = (n) =>
   Number(n || 0)
     .toFixed(3)
     .replace(/\.?0+$/, "");
 
-function StockBadge({ stock }) {
+export function StockBadge({ stock }) {
   if (stock === undefined || stock === null || isNaN(Number(stock)))
     return null;
   const n = Number(stock);
@@ -68,7 +68,7 @@ const purchaseRateLabel = (p) => {
   })`;
 };
 
-function PurchaseRateInfo({ product }) {
+export function PurchaseRateInfo({ product }) {
   if (!product) return null;
   const cost = Number(product.costPrice ?? 0);
   const gst = Number(product.purchaseGstRate ?? 0);
@@ -93,7 +93,7 @@ function PurchaseRateInfo({ product }) {
 }
 
 // Backend er errors[].message gulo toast e dekhay
-const showApiError = (err, fallback) => {
+export const showApiError = (err, fallback) => {
   const data = err?.response?.data || err?.data || err;
   const msgs = (Array.isArray(data?.errors) ? data.errors : [])
     .map((e) => e?.message)
@@ -106,14 +106,14 @@ const showApiError = (err, fallback) => {
   toast.error(data?.message || err?.message || fallback);
 };
 
-const toInputDate = (date) => {
+export const toInputDate = (date) => {
   if (!date) return "";
   const d = new Date(date);
   if (isNaN(d.getTime())) return "";
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 };
 
-const inputCls =
+export const inputCls =
   "w-full h-9 px-3 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 bg-white";
 
 // -------------------------------
@@ -129,7 +129,7 @@ const emptyCustomer = {
   postalCode: "",
 };
 
-function CustomerFormModal({ open, onClose, onCreated, prefill }) {
+export function CustomerFormModal({ open, onClose, onCreated, prefill }) {
   const [form, setForm] = useState(emptyCustomer);
   const [saving, setSaving] = useState(false);
 
@@ -341,7 +341,7 @@ function CustomerFormModal({ open, onClose, onCreated, prefill }) {
 // -------------------------------
 // Inline product combobox for the "add row" (same as invoice form)
 // -------------------------------
-function InlineProductCombobox({
+export function InlineProductCombobox({
   products,
   onSelect,
   onCreateNew,

@@ -148,6 +148,40 @@ function PurchaseRateInfo({ product }) {
   );
 }
 
+function ReservedStockInfo({ info, cartQty, sourceOrderId, showWarning }) {
+  if (!info) return null;
+
+  // je order theke invoice banacchi, seta reserved e dhorbo na
+  const orders = info.orders.filter(
+    (o) => String(o.orderId) !== String(sourceOrderId || ""),
+  );
+  if (!orders.length) return null;
+
+  const reserved = orders.reduce((s, o) => s + Number(o.quantity || 0), 0);
+  const current = Number(info.currentStock || 0);
+  const free = current - reserved;
+  const excess = Number(cartQty || 0) - Math.max(free, 0);
+
+  return (
+    <div className="mt-1 w-fit rounded-md border border-orange-200 bg-orange-50 px-2 py-1 text-[11px] text-orange-800">
+      <p className="font-semibold">
+        Stock: {formatQty(current)} · Reserved: {formatQty(reserved)} · Free:{" "}
+        {formatQty(free)}
+      </p>
+      {orders.map((o) => (
+        <p key={o.orderId}>
+          Order #{o.orderNumber}: {formatQty(o.quantity)} qty
+        </p>
+      ))}
+      {showWarning && excess > 0.0005 && (
+        <p className="font-semibold text-red-600">
+          {formatQty(excess)} qty exceeds free stock
+        </p>
+      )}
+    </div>
+  );
+}
+
 function ItemCalcInfo({ price, gstRate, inclusive, qty, total, stock }) {
   const gst = Number(gstRate || 0);
   const t = Number(total || 0);
@@ -1080,12 +1114,33 @@ export default function NewInvoiceFormPage({
   additionalCharges = [],
   setAdditionalCharges,
   handleSaveAndContinue,
+  sourceOrderId,
 }) {
   const { storeSettings } = useAuth();
   const isBarcodeEnabled = Boolean(storeSettings?.batchTracking);
   const isBatchEnabled =
     isBarcodeEnabled || Boolean(storeSettings?.batchNumberTracking);
   const showPurchaseRate = Boolean(storeSettings?.showPurchaseRateInSale);
+  const [reservedMap, setReservedMap] = useState({});
+
+  // invoiceNumber bodlale (Save & Continue er por) abar fetch hobe
+  useEffect(() => {
+    let alive = true;
+    api
+      .get("/order/reserved-stock")
+      .then((res) => {
+        if (!alive) return;
+        setReservedMap(
+          Object.fromEntries(
+            (res?.data || []).map((r) => [String(r.productId), r]),
+          ),
+        );
+      })
+      .catch(() => alive && setReservedMap({}));
+    return () => {
+      alive = false;
+    };
+  }, [invoiceNumber]);
   const [customerForm, setCustomerForm] = useState(() => ({
     ...emptyCustomerForm,
     ...(selectedCustomer
@@ -1516,6 +1571,13 @@ export default function NewInvoiceFormPage({
 
   const productById = new Map((products || []).map((p) => [String(p._id), p]));
 
+  // same product er multiple batch line thakle qty jog hobe
+  const cartQtyById = cartItems.reduce((acc, item) => {
+    const id = String(item.product ?? item._id);
+    acc[id] = (acc[id] || 0) + Number(item.qty || 0);
+    return acc;
+  }, {});
+
   if (isLoading) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center">
@@ -1837,6 +1899,14 @@ export default function NewInvoiceFormPage({
                             )}
                           />
                         )}
+                        <ReservedStockInfo
+                          info={reservedMap[String(item.product ?? item._id)]}
+                          cartQty={
+                            cartQtyById[String(item.product ?? item._id)]
+                          }
+                          sourceOrderId={sourceOrderId}
+                          showWarning={!isEditMode}
+                        />
                         {isBatchEnabled && (
                           <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                             <InvoiceBatchSelect
