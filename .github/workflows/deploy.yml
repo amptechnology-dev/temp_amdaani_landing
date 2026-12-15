@@ -1,13 +1,17 @@
-name: Deploy Amdaani Landing
+name: AmdaaniBackend
 
 on:
   push:
     branches:
       - main
 
+concurrency:
+  group: amdaani-deploy
+  cancel-in-progress: false
+
 env:
   REGISTRY: ghcr.io
-  IMAGE_NAME: ${{ github.repository }}
+  IMAGE_NAME: ghcr.io/amptechnology-dev/temp_amdaani_backend
 
 jobs:
   build-and-push:
@@ -15,11 +19,9 @@ jobs:
     permissions:
       contents: read
       packages: write
-    outputs:
-      image_tag: ${{ steps.meta.outputs.tag }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - name: Checkout Code
+        uses: actions/checkout@v4.2.2
 
       - name: Log in to GHCR
         uses: docker/login-action@v3
@@ -27,10 +29,6 @@ jobs:
           registry: ${{ env.REGISTRY }}
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Set image tag
-        id: meta
-        run: echo "tag=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -40,29 +38,66 @@ jobs:
         with:
           context: .
           push: true
-          tags: ${{ steps.meta.outputs.tag }}
-          build-args: |
-            NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL }}
-            NEXT_DEPLOYMENT_ID=${{ github.sha }}
+          tags: |
+            ${{ env.IMAGE_NAME }}:latest
+            ${{ env.IMAGE_NAME }}:${{ github.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
   deploy:
     needs: build-and-push
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: read
     steps:
-      - name: Deploy to VPS
+      - name: Deploy Via SSH
         uses: appleboy/ssh-action@v1.0.3
+        env:
+          GHCR_USER: ${{ github.actor }}
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ENV_FILE: ${{ secrets.ENV_FILE }}
         with:
-          host: ${{ secrets.VPS_HOST }}
-          username: ${{ secrets.VPS_USER }}
-          key: ${{ secrets.VPS_SSH_KEY }}
-          port: ${{ secrets.VPS_PORT }}
-          timeout: 60s
-          command_timeout: 10m
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USERNAME }}
+          key: ${{ secrets.SSH_KEY }}
+          port: 22
+          command_timeout: 20m
+          envs: GHCR_USER,GHCR_TOKEN,ENV_FILE
           script: |
-            cd ~/temp_amdaani_landing
-            git pull origin main
-            docker compose pull
-            docker compose up -d
+            set -e
+
+            # Clone repo if this is the first deploy
+            if [ ! -d "/home/ubuntu/temp_amdaani_backend" ]; then
+              git clone https://github.com/amptechnology-dev/temp_amdaani_backend.git /home/ubuntu/temp_amdaani_backend
+            fi
+
+            cd /home/ubuntu/temp_amdaani_backend
+
+            # Pull latest code (compose file, nginx config, scripts)
+            git fetch origin main
+            git reset --hard origin/main
+
+            # Write env file from GitHub secret (safe for quotes/$/backticks)
+            printf '%s\n' "$ENV_FILE" > .env
+            chmod 600 .env
+
+            # Ensure certbot directories exist with correct permissions
+            mkdir -p ./certbot/www/.well-known/acme-challenge ./certbot/conf
+            sudo chown -R ubuntu:ubuntu ./certbot
+            chmod -R 755 ./certbot
+
+            # Pull the prebuilt app image from GHCR (no build on the server)
+            echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GHCR_USER" --password-stdin
+            docker compose pull app
+            docker logout ghcr.io
+
+            # SSL setup / redeploy of the stack
+            bash ./init-ssl.sh
+
+            # Remove dangling images to free up disk space
             docker image prune -f
+
+            echo "Deploy complete!"
