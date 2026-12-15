@@ -39,11 +39,16 @@ const splitAddress = (value) => {
   return esc(left) + (words.length ? "<br>" + esc(words.join(" ")) : "");
 };
 
+// Static watermark (store settings theke aar ashe na)
+const WATERMARK_TEXT = "Quotation";
+const WATERMARK_ANGLE = -35;
+const WATERMARK_FONT_PT = 72;
+
 export const generateQuotationHTML = (q = {}, store = {}, pageFormat = "a4") => {
   const isA4 = pageFormat === "a4";
   const paperHeight = isA4 ? 297 : 148;
 
-  // ── items & calculations (same logic as before) ──
+  // ── items & calculations ──
   const items = (q.items || []).map((i) => {
     const qty = n(i.quantity);
     const rate = n(i.gstRate);
@@ -97,45 +102,10 @@ export const generateQuotationHTML = (q = {}, store = {}, pageFormat = "a4") => 
   );
   const remarks = q.remarks || "";
 
-  // ── watermark ──
-  const wmText = String(store.settings?.watermarkText ?? "").trim();
-  const wmOrientation = store.settings?.watermarkOrientation;
-  const wmAngle =
-    wmOrientation === "horizontal" ? 0 : wmOrientation === "vertical" ? -90 : -35;
-  const wmImage = String(store.watermarkImageUrl || "").trim();
-  const useImgWm = store.settings?.watermarkType === "image" && Boolean(wmImage);
-  const wmWidth =
-    wmOrientation === "vertical"
-      ? paperHeight - 30
-      : wmOrientation === "horizontal"
-        ? 185
-        : 210;
-  const wmFontSize = Math.min(
-    100,
-    (wmWidth * 2.835) /
-      Math.max(
-        1,
-        Array.from(wmText).reduce(
-          (w, ch) =>
-            w +
-            (/\s/.test(ch)
-              ? 0.32
-              : /[MW@%]/.test(ch)
-                ? 0.95
-                : /[ilI.,'!]/.test(ch)
-                  ? 0.32
-                  : 0.68),
-          0,
-        ),
-      ),
-  );
-  const watermark = useImgWm
-    ? `<div class="bill-watermark" aria-hidden="true"><img class="bill-watermark-img" src="${esc(wmImage)}" alt="" onerror="this.style.display='none'"></div>`
-    : wmText
-      ? `<div class="bill-watermark" aria-hidden="true"><span>${esc(wmText)}</span></div>`
-      : "";
+  // ── static watermark ──
+  const watermark = `<div class="bill-watermark" aria-hidden="true"><span>${esc(WATERMARK_TEXT)}</span></div>`;
 
-  // ── pagination (mm based, same approach as invoice) ──
+  // ── pagination (mm based) ──
   const heightOf = (item) => {
     const l = Math.max(1, Math.ceil(String(item.name || "").length / 40));
     return isA4
@@ -303,9 +273,8 @@ export const generateQuotationHTML = (q = {}, store = {}, pageFormat = "a4") => 
     .items .filler,.items .filler td{height:auto;padding:0;border-bottom:none}
     .items .total-row td{background:#e4edf7;border-top:.5pt solid #adc3df;border-bottom:.5pt solid #adc3df;font-weight:bold;height:4.8mm}
     .items tfoot td{background:#e4edf7;border-top:.5pt solid #adc3df;border-bottom:.5pt solid #adc3df;font-weight:bold;height:4.8mm}
-    .bill-watermark{position:absolute;inset:5mm;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2;overflow:hidden}
-    .bill-watermark span{display:block;flex-shrink:0;width:${wmWidth}mm;text-align:center;white-space:nowrap;font-size:${wmFontSize.toFixed(2)}pt;line-height:1;font-weight:700;color:rgba(60,65,75,.09);transform:rotate(${wmAngle}deg)}
-    .bill-watermark .bill-watermark-img{display:block;max-width:${isA4 ? 130 : 110}mm;max-height:${isA4 ? 130 : 90}mm;width:auto;height:auto;object-fit:contain;opacity:.12;transform:rotate(${wmAngle}deg)}
+    .bill-watermark{position:absolute;inset:5mm;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:2;overflow:hidden;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+    .bill-watermark span{display:block;flex-shrink:0;text-align:center;white-space:nowrap;font-size:${WATERMARK_FONT_PT}pt;line-height:1;font-weight:700;color:rgba(60,65,75,.09);transform:rotate(${WATERMARK_ANGLE}deg)}
     .summary{display:grid;grid-template-columns:62% 38%;border-top:.5pt solid #adc3df;border-left:.5pt solid #adc3df;min-height:18mm;flex-shrink:0}
     .summary.summary-only{flex:1 0 auto}
     .summary .panel-body{line-height:1.35;font-size:7pt;padding:1mm 1.5mm}
