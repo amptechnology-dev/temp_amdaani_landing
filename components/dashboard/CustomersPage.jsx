@@ -178,9 +178,14 @@ const fetchDueReceivedCustomers = async (opts) => {
 };
 
 const extractErrorMessage = (error) => {
-  if (error.response?.data?.message) return error.response.data.message;
-  if (error.message) return error.message;
-  return "An unexpected error occurred";
+  const data = error?.response?.data || error?.data || error;
+
+  return (
+    data?.errors?.[0]?.message ||
+    data?.message ||
+    error?.message ||
+    "An unexpected error occurred"
+  );
 };
 
 // Due severity helper
