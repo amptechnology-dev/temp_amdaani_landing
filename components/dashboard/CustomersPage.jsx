@@ -107,6 +107,7 @@ const customerSchema = Yup.object().shape({
     )
     .nullable(),
   address: Yup.string(),
+  deliveryAddress: Yup.string().max(150, "Maximum 150 characters"),
   city: Yup.string(),
   state: Yup.string(),
   postalCode: Yup.string()
@@ -383,6 +384,7 @@ export default function CustomersPage() {
         name: values.partyName,
         mobile: values.contactNumber,
         address: values.address || "",
+        deliveryAddress: values.deliveryAddress?.trim() || "",
         city: values.city || "",
         state: values.state || "",
         postalCode: values.postalCode || "",
@@ -460,6 +462,7 @@ export default function CustomersPage() {
     contactNumber: selectedCustomer?.mobile || selectedCustomer?.phone || "",
     gstin: selectedCustomer?.gstNumber || selectedCustomer?.gstin || "",
     address: selectedCustomer?.address || "",
+    deliveryAddress: selectedCustomer?.deliveryAddress || "",
     city: selectedCustomer?.city || "",
     state: selectedCustomer?.state || "",
     postalCode: selectedCustomer?.postalCode || selectedCustomer?.pincode || "",
@@ -984,6 +987,20 @@ export default function CustomersPage() {
                       onChange={handleChange}
                       onBlur={handleBlur}
                       placeholder="Enter address"
+                      className="mt-1"
+                    />
+                  </div>
+
+                  <div>
+                    <Label htmlFor="deliveryAddress">Delivery Address</Label>
+                    <Input
+                      id="deliveryAddress"
+                      name="deliveryAddress"
+                      value={values.deliveryAddress}
+                      onChange={handleChange}
+                      onBlur={handleBlur}
+                      maxLength={150}
+                      placeholder="Enter delivery address (optional)"
                       className="mt-1"
                     />
                   </div>

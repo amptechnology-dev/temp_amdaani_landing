@@ -124,6 +124,7 @@ const emptyCustomer = {
   mobile: "",
   gstNumber: "",
   address: "",
+  deliveryAddress: "",
   city: "",
   state: "",
   postalCode: "",
@@ -157,7 +158,14 @@ export function CustomerFormModal({ open, onClose, onCreated, prefill }) {
       name: form.name.trim(),
       mobile: form.mobile.trim(),
     };
-    ["gstNumber", "address", "city", "state", "postalCode"].forEach((k) => {
+    [
+      "gstNumber",
+      "address",
+      "deliveryAddress",
+      "city",
+      "state",
+      "postalCode",
+    ].forEach((k) => {
       if (form[k]?.trim()) payload[k] = form[k].trim();
     });
 
@@ -263,6 +271,18 @@ export function CustomerFormModal({ open, onClose, onCreated, prefill }) {
               value={form.address}
               onChange={setField("address")}
               placeholder="Address"
+              className={inputCls}
+            />
+          </div>
+          <div className="col-span-2">
+            <label className="text-xs font-medium text-slate-500 mb-1 block">
+              Delivery Address
+            </label>
+            <input
+              value={form.deliveryAddress}
+              onChange={setField("deliveryAddress")}
+              maxLength={150}
+              placeholder="Delivery address (optional)"
               className={inputCls}
             />
           </div>
@@ -603,6 +623,9 @@ export default function NewOrderFormPage({
   const [deliveryDate, setDeliveryDate] = useState(
     editOrder?.deliveryDate ? toInputDate(editOrder.deliveryDate) : "",
   );
+  const [deliveryAddress, setDeliveryAddress] = useState(
+    editOrder?.deliveryAddress || "",
+  );
 
   // Product list: parent-er list + modal theke notun banano product
   const [localProducts, setLocalProducts] = useState(products);
@@ -683,6 +706,7 @@ export default function NewOrderFormPage({
 
   const pickCustomer = (c) => {
     setCustomerId(c._id);
+    setDeliveryAddress(c.deliveryAddress || "");
     setCustomerQuery("");
     setCustomerOpen(false);
   };
@@ -699,6 +723,7 @@ export default function NewOrderFormPage({
     ]);
     onCustomerCreated?.(created);
     setCustomerId(created._id);
+    setDeliveryAddress(created.deliveryAddress || "");
     setCustomerQuery("");
     setCustomerOpen(false);
   };
@@ -823,6 +848,7 @@ export default function NewOrderFormPage({
       orderDate,
       // null pathale edit-e delivery date clear kora jabe
       deliveryDate: deliveryDate || null,
+      deliveryAddress: deliveryAddress.trim(),
       items: items.map((i) => ({
         product: i.product,
         sellingPrice: Number(i.sellingPrice) || 0,
@@ -934,7 +960,10 @@ export default function NewOrderFormPage({
                     </div>
                     <button
                       type="button"
-                      onClick={() => setCustomerId("")}
+                      onClick={() => {
+                        setCustomerId("");
+                        setDeliveryAddress("");
+                      }}
                       className="text-xs text-rose-500 hover:underline font-medium flex items-center gap-1 shrink-0"
                     >
                       <X className="w-3 h-3" />
@@ -1027,6 +1056,18 @@ export default function NewOrderFormPage({
                   value={deliveryDate}
                   min={orderDate || undefined}
                   onChange={(e) => setDeliveryDate(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+              <div className="sm:col-span-2 lg:col-span-5">
+                <label className="text-xs font-medium text-slate-500 mb-1 flex items-center gap-1">
+                  <Truck className="w-3 h-3" /> Delivery Address (optional)
+                </label>
+                <input
+                  value={deliveryAddress}
+                  onChange={(e) => setDeliveryAddress(e.target.value)}
+                  maxLength={150}
+                  placeholder="Delivery address"
                   className={inputCls}
                 />
               </div>

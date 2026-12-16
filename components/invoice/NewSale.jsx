@@ -297,6 +297,7 @@ export default function SalesFlow() {
       contactNumber: selectedCustomer.mobile || "",
       customerName: selectedCustomer.name || "",
       customerAddress: selectedCustomer.address || "",
+      customerDeliveryAddress: selectedCustomer.deliveryAddress || "",
       customerState: selectedCustomer.state || "",
       customerGstNumber: selectedCustomer.gstNumber || "",
     };
@@ -532,15 +533,15 @@ export default function SalesFlow() {
         }
       }
 
-      setSelectedCustomer(
-        customer
-          ? { ...customer }
-          : {
-              _id: custId,
-              name: order.customerName || "",
-              mobile: order.customerMobile || "",
-            },
-      );
+      setSelectedCustomer({
+        ...(customer || {
+          _id: custId,
+          name: order.customerName || "",
+          mobile: order.customerMobile || "",
+        }),
+        deliveryAddress:
+          order.deliveryAddress || customer?.deliveryAddress || "",
+      });
       // Original customer id preserve kore rakho
       setSourceCustomerId(custId ? String(custId) : null);
 
@@ -569,7 +570,10 @@ export default function SalesFlow() {
         toast.error("Quotation is not approved or already invoiced");
         return;
       }
-      setSelectedCustomer({ ...q.customer });
+      setSelectedCustomer({
+        ...q.customer,
+        deliveryAddress: q.deliveryAddress || q.customer?.deliveryAddress || "",
+      });
       setSourceCustomerId(String(q.customer?._id || ""));
       setCartItems(await Promise.all(q.items.map(buildCartItemFromOrderItem)));
       setRemarks(`Created from quotation ${q.quotationNumber}`);
@@ -656,6 +660,7 @@ export default function SalesFlow() {
         name: fullInvoice.customerName,
         mobile: fullInvoice.customerMobile,
         address: fullInvoice.customerAddress,
+        deliveryAddress: fullInvoice.deliveryAddress || "",
         gstNumber: fullInvoice.customerGstNumber || "",
         state: fullInvoice.customerState || "",
       });
@@ -851,6 +856,7 @@ export default function SalesFlow() {
         customerName: selectedCustomer.name,
         customerMobile: selectedCustomer.mobile,
         customerAddress: selectedCustomer.address || "",
+        deliveryAddress: selectedCustomer.deliveryAddress?.trim() || "",
         customerGstNumber: selectedCustomer.gstNumber || "",
         customerState: selectedCustomer.state || "",
         type: isGstInvoice ? "gst" : "non-gst",
@@ -900,6 +906,12 @@ export default function SalesFlow() {
       if (isEditMode) {
         res = await api.put(`/invoice/id/${existingInvoiceId}`, invoiceData);
       } else if (sourceOrderId) {
+        res = await api.post(`/order/create-invoice/${sourceOrderId}`, {
+          ...invoiceData,
+          customer: selectedCustomer._id || sourceCustomerId || undefined,
+          status: "active",
+        });
+      } else if (sourceQuotationId) {
         res = await api.post(`/quotation/create-invoice/${sourceQuotationId}`, {
           ...invoiceData,
           customer: selectedCustomer._id || sourceCustomerId || undefined,

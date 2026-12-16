@@ -117,6 +117,7 @@ export default function OrdersFlow() {
     setEditOrder(null);
     setStep("list");
     await fetchOrders();
+    await fetchCustomers();
   };
 
   if (step === "form") {

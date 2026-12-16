@@ -504,11 +504,14 @@ export default function InvoiceListPage({
           cartItems.reduce((s, i) => s + Number(i.qty || 0), 0),
       };
 
+      const deliveryAddress = doc.deliveryAddress?.trim() || "";
+
       const formValues = {
         customerName: doc.customerName,
         customerMobile: doc.customerMobile,
         contactNumber: doc.customerMobile,
         customerAddress: doc.customerAddress,
+        customerDeliveryAddress: deliveryAddress,
         customerCity: doc.customerCity,
         customerState: doc.customerState,
         customerGstNumber: doc.customerGstNumber,
@@ -521,6 +524,7 @@ export default function InvoiceListPage({
         remarks: doc.remarks || "",
         paymentMethod: doc.paymentMethod,
         paymentNote: doc.paymentNote,
+        deliveryAddress,
         status: doc.status,
         isIgst: isIgstDoc,
         subTotal,

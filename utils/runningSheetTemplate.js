@@ -356,9 +356,10 @@ export const generateRunningSheetHTML = ({ storedata = {}, result = {} }) => {
   const refText = orders
     .map((o) => {
       const ref = (isInvoiceSheet ? o.invoiceNumber : o.orderNumber) || "-";
-      return `${ref}${o.customerName ? ` (${o.customerName})` : ""}`;
+      const addr = String(o.deliveryAddress || "").trim();
+      return `${ref}${o.customerName ? ` (${o.customerName})` : ""}${addr ? ` - Delivery: ${addr}` : ""}`;
     })
-    .join(", ");
+    .join(" | ");
 
   const metaCells = [
     ...(result.sheetNumber
@@ -411,10 +412,11 @@ export const generateChallanHTML = ({ storedata = {}, challan = {} }) => {
     },
   ];
 
-  const custAddress = challan.customerAddress || "";
-  const delivAddress = challan.deliveryAddress || custAddress || "-";
+  const custAddress = String(challan.customerAddress || "").trim();
+  const delivAddress = String(challan.deliveryAddress || "").trim();
+  const showRight = Boolean(delivAddress || challan.remarks);
 
-  const partyHTML = `<div class="party">
+  const partyHTML = `<div class="party"${showRight ? "" : ' style="grid-template-columns:1fr"'}>
     <div>
       <div class="ttl">Consignee (Bill To)</div>
       <div><b>${esc(challan.customerName || "Cash Customer")}</b></div>
@@ -422,11 +424,14 @@ export const generateChallanHTML = ({ storedata = {}, challan = {} }) => {
       ${challan.customerGstNumber ? `<div>GSTIN: ${esc(challan.customerGstNumber)}</div>` : ""}
       ${custAddress ? `<div>${esc(custAddress)}</div>` : ""}
     </div>
-    <div>
-      <div class="ttl">Delivery Address</div>
-      <div>${esc(delivAddress)}</div>
+    ${
+      showRight
+        ? `<div>
+      ${delivAddress ? `<div class="ttl">Delivery Address</div><div>${esc(delivAddress)}</div>` : ""}
       ${challan.remarks ? `<div style="margin-top:1mm"><b>Remarks:</b> ${esc(challan.remarks)}</div>` : ""}
-    </div>
+    </div>`
+        : ""
+    }
   </div>`;
 
   const longest = Math.max(custAddress.length, delivAddress.length);

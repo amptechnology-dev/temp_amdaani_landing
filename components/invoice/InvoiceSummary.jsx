@@ -103,7 +103,13 @@ export default function InvoiceSummary({
     return generateInvoiceHTML({
       preview: true,
       createdInvoice: false,
-      invoiceData: { transactions: [], remarks, paymentMethod, paymentNote },
+      invoiceData: {
+        transactions: [],
+        remarks,
+        paymentMethod,
+        paymentNote,
+        deliveryAddress: formValues?.customerDeliveryAddress || "",
+      },
       formValues,
       cartItems: cartItems.map((it) => ({
         ...it,
@@ -155,6 +161,7 @@ export default function InvoiceSummary({
       grandTotal: invoiceCalculations.grandTotal,
       paymentMethod,
       paymentNote,
+      deliveryAddress: formValues?.customerDeliveryAddress || "",
       transactions, // ✅ was: transactions: [] — that hardcoded empty array
       //    was the actual reason Payment Summary never showed.
     },

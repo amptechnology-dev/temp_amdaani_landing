@@ -192,6 +192,16 @@ export const generateReferenceInvoiceHTML = ({
     formValues.gstNumber ||
     invoiceData.customerGstNumber ||
     "-";
+  const deliveryAddress = purchase
+    ? ""
+    : String(
+        invoiceData.deliveryAddress || formValues.customerDeliveryAddress || "",
+      ).trim();
+  // address boro hole item table er jayga komate hobe
+  const deliveryLines = deliveryAddress
+    ? Math.ceil((deliveryAddress.length + 18) / (isA4 ? 31 : 34))
+    : 0;
+  const deliveryExtra = Math.max(0, deliveryLines * (isA4 ? 3.5 : 3.1) - 3);
   const invoiceDay = date(
     invoiceDate || invoiceData.invoiceDate || invoiceData.date,
   );
@@ -252,7 +262,8 @@ export const generateReferenceInvoiceHTML = ({
   const footerExtra =
     (isA4 ? (storedata.signatureUrl ? 3 : 0) : storedata.signatureUrl ? 4 : 0) +
     Math.max(0, Math.ceil(terms.length / 145) - 1) * 3.5 +
-    Math.max(0, Math.ceil(String(remarks).length / 120) - 1) * 3.5;
+    Math.max(0, Math.ceil(String(remarks).length / 120) - 1) * 3.5 +
+    deliveryExtra;
   const rowArea = Math.max(
     4.2,
     baseRowArea + (isA4 ? 0 : 8) - summaryExtra - footerExtra - 4,
@@ -610,12 +621,16 @@ ${
       ${section("COMPANY DETAILS", `<div class="company-identity">${storedata.logoUrl ? `<img class="logo" src="${esc(storedata.logoUrl)}" alt="Company logo">` : ""}<div class="company"><h1>${esc(company.toUpperCase())}</h1><p>${esc(storedata.tagline || "")}</p></div></div><p>${splitAddress(address)}</p><p>Contact: ${esc(storedata.contactNo || storedata.phone || "-")}</p><p>GSTIN: ${esc(storedata.gstNumber || "-")}</p>`, "company-panel")}
 `
 }
-      ${section(
-        purchase ? "SUPPLIER" : isA4 ? "BILL TO" : "BILL TO (Party)",
-        `<p><b>Name: ${esc(partyName)}</b></p><p>Address: ${esc(
-          partyAddress,
-        )}</p><p>Contact: ${esc(partyPhone)}</p><p>GSTIN: ${esc(partyGst)}</p>`,
-      )}
+            ${section(
+              purchase ? "SUPPLIER" : isA4 ? "BILL TO" : "BILL TO (Party)",
+              `<p><b>Name: ${esc(partyName)}</b></p><p>Address: ${esc(
+                partyAddress,
+              )}</p>${
+                deliveryAddress
+                  ? `<p>Delivery Address: ${esc(deliveryAddress)}</p>`
+                  : ""
+              }<p>Contact: ${esc(partyPhone)}</p><p>GSTIN: ${esc(partyGst)}</p>`,
+            )}
       ${section(
         "SCAN &amp; PAY",
         qr

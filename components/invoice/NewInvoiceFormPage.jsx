@@ -29,6 +29,7 @@ import {
   MessageSquareText,
   ChevronRight,
   Check,
+  Truck
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -1066,6 +1067,7 @@ const emptyCustomerForm = {
   name: "",
   mobile: "",
   address: "",
+  deliveryAddress: "",
   city: "",
   state: "",
   postalCode: "",
@@ -1148,6 +1150,7 @@ export default function NewInvoiceFormPage({
           name: selectedCustomer.name || "",
           mobile: selectedCustomer.mobile || "",
           address: selectedCustomer.address || "",
+          deliveryAddress: selectedCustomer.deliveryAddress || "",
           city: selectedCustomer.city || "",
           state: selectedCustomer.state || "",
           postalCode: selectedCustomer.postalCode || "",
@@ -1253,6 +1256,7 @@ export default function NewInvoiceFormPage({
         name: selectedCustomer.name || "",
         mobile: selectedCustomer.mobile || "",
         address: selectedCustomer.address || "",
+        deliveryAddress: selectedCustomer.deliveryAddress || "",
         city: selectedCustomer.city || "",
         state: selectedCustomer.state || "",
         postalCode: selectedCustomer.postalCode || "",
@@ -1309,6 +1313,7 @@ export default function NewInvoiceFormPage({
       name: c.name || "",
       mobile: c.mobile || "",
       address: c.address || "",
+      deliveryAddress: c.deliveryAddress || "",
       city: c.city || "",
       state: c.state || "",
       postalCode: c.postalCode || "",
@@ -1754,6 +1759,22 @@ export default function NewInvoiceFormPage({
                   value={customerForm.address}
                   onChange={updateField("address")}
                   placeholder="Address"
+                  className={inputClass}
+                />
+              </div>
+
+              <div className="relative">
+                <Truck className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+                <input
+                  value={customerForm.deliveryAddress}
+                  onChange={(e) =>
+                    setCustomerForm((prev) => ({
+                      ...prev,
+                      deliveryAddress: e.target.value,
+                    }))
+                  }
+                  maxLength={150}
+                  placeholder="Delivery Address (optional)"
                   className={inputClass}
                 />
               </div>

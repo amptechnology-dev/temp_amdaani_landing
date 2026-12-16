@@ -42,7 +42,11 @@ const FONT_CHAR_WIDTH_PX = {
   b: 9,
 };
 
-function getLineCapacity(printerWidthPx = BASE_WIDTH_PX, font = "a", sizeW = 1) {
+function getLineCapacity(
+  printerWidthPx = BASE_WIDTH_PX,
+  font = "a",
+  sizeW = 1,
+) {
   const charWidth = FONT_CHAR_WIDTH_PX[font] || FONT_CHAR_WIDTH_PX.b;
   return Math.floor(printerWidthPx / (charWidth * sizeW));
 }
@@ -95,6 +99,9 @@ async function buildThermalReceiptHTML({
   const items = cartItems?.length ? cartItems : invoiceData?.items || [];
   const isUnpaid = (payment.status || "").toLowerCase() === "unpaid";
   const isIgst = invoiceData?.isIgst === true;
+  const deliveryAddress = String(
+    invoiceData?.deliveryAddress || formValues?.customerDeliveryAddress || "",
+  ).trim();
 
   const logoDataUrl = await fetchImageAsDataURL(storedata?.logoUrl);
   const logoW = scaleImg("logo", widthPx);
@@ -333,6 +340,7 @@ async function buildThermalReceiptHTML({
         .meta { font-size: ${fB}px; line-height: 1.4; font-weight: normal; }
         .meta div { margin: 0 0 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .meta div:last-child { margin-bottom: 0; }
+        .meta div.wrap { white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 
         .section-title {
           text-align: center;
@@ -413,6 +421,7 @@ async function buildThermalReceiptHTML({
               ? `<div>Customer Name: ${escapeHtml(formValues.partyName || formValues.customerName)}</div>`
               : ""
           }
+          ${deliveryAddress ? `<div class="wrap">Delivery Address: ${escapeHtml(deliveryAddress)}</div>` : ""}
         </div>
 
         <div class="dashed"></div>

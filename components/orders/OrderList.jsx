@@ -137,6 +137,26 @@ const errMsg = (err, fb) =>
   err?.message ||
   fb;
 
+// delivery → order → customer, ei order-e address khoje
+const resolveDeliveryAddress = async (order, delivery) => {
+  const saved =
+    delivery?.deliveryAddress?.trim() ||
+    order?.deliveryAddress?.trim() ||
+    order?.customer?.deliveryAddress?.trim();
+  if (saved) return saved;
+
+  const customerId = order?.customer?._id || order?.customer;
+  if (!customerId) return "";
+
+  try {
+    const res = await api.get("/customer?limit=500");
+    const customer = (res?.data?.docs || []).find((c) => c._id === customerId);
+    return customer?.deliveryAddress?.trim() || "";
+  } catch {
+    return "";
+  }
+};
+
 function AddedTag() {
   return (
     <span className="ml-1.5 inline-block text-[10px] font-semibold px-1.5 py-0.5 rounded bg-fuchsia-50 text-fuchsia-700 border border-fuchsia-200 align-middle">
@@ -197,6 +217,7 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
     deliveredBy: "",
     deliveredByPhone: "",
     lorryNumber: "",
+    deliveryAddress: "",
     challanNo: "",
     challanDate: "",
   });
@@ -214,6 +235,12 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
       deliveredBy: "",
       deliveredByPhone: "",
       lorryNumber: "",
+      deliveryAddress:
+        orders.length === 1
+          ? orders[0].deliveryAddress ||
+            orders[0].customer?.deliveryAddress ||
+            ""
+          : "",
       challanNo: "",
       challanDate: toInputDate(new Date()),
     });
@@ -310,6 +337,8 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
     if (form.lorryNumber.trim()) payload.lorryNumber = form.lorryNumber.trim();
     if (form.challanNo.trim()) payload.challanNo = form.challanNo.trim();
     if (form.challanDate) payload.challanDate = form.challanDate;
+    if (orders.length === 1 && form.deliveryAddress.trim())
+      payload.deliveryAddress = form.deliveryAddress.trim();
 
     onSubmit(payload);
   };
@@ -404,6 +433,21 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
                 className={inputCls}
               />
             </div>
+            {orders.length === 1 && (
+              <div className="col-span-2 md:col-span-3">
+                <label className="text-xs font-medium text-slate-500 mb-1 block">
+                  Delivery Address{" "}
+                  <span className="text-slate-300">(optional)</span>
+                </label>
+                <input
+                  value={form.deliveryAddress}
+                  onChange={setField("deliveryAddress")}
+                  maxLength={150}
+                  placeholder="Delivery address"
+                  className={inputCls}
+                />
+              </div>
+            )}
           </div>
 
           {orders.map((o) => {
@@ -424,6 +468,11 @@ function DeliveryDialog({ open, onClose, orders, saving, onSubmit }) {
                   </span>
                   <StatusBadge status={getStatus(o)} />
                 </div>
+                {orders.length > 1 && o.deliveryAddress && (
+                  <p className="px-4 py-1.5 text-xs text-slate-500 border-b border-slate-100">
+                    Delivery Address: {o.deliveryAddress}
+                  </p>
+                )}
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
                     <thead>
@@ -749,7 +798,11 @@ export default function OrderListPage({
       setDocBusy(key);
       const res = await api.post(`/order/challan/${detail._id}/${d._id}`);
       if (res?.success === false) throw new Error(res?.message || "Failed");
-      await showChallan(res?.data?.data || res?.data);
+      const challan = res?.data?.data || res?.data;
+      const deliveryAddress =
+        challan?.deliveryAddress?.trim() ||
+        (await resolveDeliveryAddress(detail, d));
+      await showChallan({ ...challan, deliveryAddress });
       if (!d.challan) {
         const r = await api.get(`/order/id/${detail._id}`);
         setDetail(r?.data?.data || r?.data || detail);
@@ -800,6 +853,7 @@ export default function OrderListPage({
         {
           orderNumber: detail.orderNumber,
           customerName: detail.customerName,
+          deliveryAddress: d.deliveryAddress || detail.deliveryAddress || "",
           invoiceNumber:
             d.invoiceNumber || detail.invoiceDetails?.invoiceNumber || "",
           items: d.items || [],
@@ -1275,6 +1329,18 @@ export default function OrderListPage({
                 />
                 <Info label="Created By" value={safe(detail.createdBy?.name)} />
                 <Info label="Created At" value={fmtDate(detail.createdAt)} />
+                {detail.customerAddress && (
+                  <div className="col-span-2 md:col-span-4 text-sm text-slate-800">
+                    <span className="text-slate-400">Address: </span>
+                    {detail.customerAddress}
+                  </div>
+                )}
+                {detail.deliveryAddress && (
+                  <div className="col-span-2 md:col-span-4 text-sm text-slate-800">
+                    <span className="text-slate-400">Delivery Address: </span>
+                    {detail.deliveryAddress}
+                  </div>
+                )}
               </div>
 
               <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
@@ -1400,6 +1466,11 @@ export default function OrderListPage({
                               {d.deliveredByPhone
                                 ? ` · ${d.deliveredByPhone}`
                                 : ""}
+                              {d.deliveryAddress && (
+                                <div className="text-[11px] text-slate-400">
+                                  Delivery: {d.deliveryAddress}
+                                </div>
+                              )}
                             </td>
                             <td className="px-3 py-2 text-slate-600">
                               {safe(d.lorryNumber)}
