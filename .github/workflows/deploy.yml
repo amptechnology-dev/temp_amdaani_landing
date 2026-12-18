@@ -5,6 +5,10 @@ on:
     branches:
       - main
 
+concurrency:
+  group: amdaani-landing-deploy
+  cancel-in-progress: true
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
@@ -12,6 +16,7 @@ env:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: read
       packages: write
@@ -30,7 +35,10 @@ jobs:
 
       - name: Set image tag
         id: meta
-        run: echo "tag=${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest" >> "$GITHUB_OUTPUT"
+        run: |
+          IMAGE=$(echo "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
+          echo "tag=${IMAGE}:latest" >> "$GITHUB_OUTPUT"
+          echo "cache=${IMAGE}:buildcache" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -44,12 +52,13 @@ jobs:
           build-args: |
             NEXT_PUBLIC_API_URL=${{ secrets.NEXT_PUBLIC_API_URL }}
             NEXT_DEPLOYMENT_ID=${{ github.sha }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=registry,ref=${{ steps.meta.outputs.cache }}
+          cache-to: type=registry,ref=${{ steps.meta.outputs.cache }},mode=max
 
   deploy:
     needs: build-and-push
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Deploy to VPS
         uses: appleboy/ssh-action@v1.0.3
@@ -61,8 +70,12 @@ jobs:
           timeout: 60s
           command_timeout: 10m
           script: |
+            set -e
             cd ~/temp_amdaani_landing
-            git pull origin main
+            git fetch origin main
+            git reset --hard origin/main
             docker compose pull
-            docker compose up -d
+            docker compose up -d --remove-orphans
+            # container recreate hole IP badle jay, nginx ke notun IP dite hobe
+            docker exec nginx nginx -s reload
             docker image prune -f
