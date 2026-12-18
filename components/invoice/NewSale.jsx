@@ -341,6 +341,7 @@ export default function SalesFlow() {
           name: res.data?.name,
           settings: res.data?.settings,
           contactNo: res.data?.contactNo,
+          alternativeContactNo: res.data?.alternativeContactNo,
           logoUrl: res.data?.logoUrl,
           gstNumber: res.data?.gstNumber,
           signatureUrl: res.data?.signatureUrl,
@@ -368,6 +369,8 @@ export default function SalesFlow() {
       panNumber: doc.panNumber ?? liveStoredata?.panNumber,
       registrationNo: doc.registrationNo ?? liveStoredata?.registrationNo,
       contactNo: doc.contactNo ?? liveStoredata?.contactNo,
+      alternativeContactNo:
+        liveStoredata?.alternativeContactNo ?? doc.alternativeContactNo,
       email: doc.email ?? liveStoredata?.email,
       address: doc.address ?? liveStoredata?.address,
       bankDetails: doc.bankDetails ?? liveStoredata?.bankDetails,
@@ -956,6 +959,10 @@ export default function SalesFlow() {
 
       const effectiveStoredataForPrint = {
         ...baseStoredataForPrint,
+        alternativeContactNo:
+          storedata?.alternativeContactNo ??
+          baseStoredataForPrint?.alternativeContactNo ??
+          "",
         logoUrl: storedata?.logoUrl ?? baseStoredataForPrint?.logoUrl,
         signatureUrl:
           storedata?.signatureUrl ?? baseStoredataForPrint?.signatureUrl,

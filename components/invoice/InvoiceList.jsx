@@ -294,6 +294,9 @@ export default function InvoiceListPage({
       panNumber: doc.panNumber ?? liveStoredata?.panNumber,
       registrationNo: doc.registrationNo ?? liveStoredata?.registrationNo,
       contactNo: doc.contactNo ?? liveStoredata?.contactNo,
+      contactNo: doc.contactNo ?? liveStoredata?.contactNo,
+      alternativeContactNo:
+        liveStoredata?.alternativeContactNo ?? doc.alternativeContactNo,
       email: doc.email ?? liveStoredata?.email,
       address: doc.address ?? liveStoredata?.address,
       bankDetails: doc.bankDetails ?? liveStoredata?.bankDetails,
