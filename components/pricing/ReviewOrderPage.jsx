@@ -80,6 +80,7 @@ export default function ReviewOrderPage() {
       const res = await api.post("/subscription/initiate-payment", {
         planId: plan._id,
         amount: calculateTotal(),
+        platform: "web",
         gstin: gstin || null,
         couponCode: couponApplied ? couponCode : null,
       });

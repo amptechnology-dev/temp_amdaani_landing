@@ -26,6 +26,7 @@ import {
   ChefHat,
   Wallet,
   Truck,
+  FileCheck
 } from "lucide-react";
 
 import api from "../../utils/api";
@@ -71,6 +72,7 @@ import {
 import { generateInvoicePdfBlob } from "../../utils/invoicePdf";
 import PaymentTransactionsPage from "./PaymentTransactionsPage";
 import ChallanDialog from "./ChallanDialog";
+import EwayBillDialog from "./EwayBillDialog";
 
 const isLocked = (inv) =>
   Boolean(inv?.isEditLocked) || Number(inv?.dueCollectedAmount) > 0;
@@ -141,6 +143,8 @@ export default function InvoiceListPage({
   const [isCancelling, setIsCancelling] = useState(false);
   const [viewingPayments, setViewingPayments] = useState(null);
   const [challanOpen, setChallanOpen] = useState(false);
+  const [ewayOpen, setEwayOpen] = useState(false);
+  const [activePreviewEway, setActivePreviewEway] = useState(null);
 
   const [sendingWhatsApp, setSendingWhatsApp] = useState(false);
   const [isDownloading, setIsDownloading] = useState(false);
@@ -346,6 +350,7 @@ export default function InvoiceListPage({
 
       setActivePreviewStatus((doc.status || "active").toLowerCase());
       setActivePreviewLocked(isLocked(doc));
+      setActivePreviewEway(doc.ewayBill || null);
 
       const rawItems = doc.items || doc.cartItems || [];
       const isGstDoc = doc.type === "gst";
@@ -534,6 +539,7 @@ export default function InvoiceListPage({
         discountTotal,
         roundOff,
         grandTotal,
+        ewayBill: doc.ewayBill || null,
       };
 
       thermalPayloadRef.current = {
@@ -875,6 +881,26 @@ export default function InvoiceListPage({
     }
   };
 
+  const handleEwayChanged = (eb) => {
+    setActivePreviewEway(eb || null);
+    if (previewParamsRef.current) {
+      previewParamsRef.current = {
+        ...previewParamsRef.current,
+        invoiceData: {
+          ...previewParamsRef.current.invoiceData,
+          ewayBill: eb || null,
+        },
+      };
+      setPreviewHtml(
+        generateInvoiceHTML({
+          ...previewParamsRef.current,
+          pageFormat: activePreviewPageFormat,
+        }),
+      );
+    }
+    fetchInvoices();
+  };
+
   const handleEditFromPreview = () => {
     if (!activePreviewId) return;
     setPreviewOpen(false);
@@ -1118,6 +1144,11 @@ export default function InvoiceListPage({
                         >
                           {inv.type === "gst" ? "GST" : "Non-GST"}
                         </Badge>
+                        {inv.ewayBill?.status === "active" && (
+                          <Badge className="text-[10px] px-1.5 py-0.5 shrink-0 bg-emerald-600 text-white">
+                            EWB
+                          </Badge>
+                        )}
                       </div>
                     </td>
 
@@ -1340,6 +1371,21 @@ export default function InvoiceListPage({
                 Challan
               </Button>
 
+              {/* <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setEwayOpen(true)}
+                disabled={
+                  activePreviewStatus === "cancelled" && !activePreviewEway
+                }
+                className="text-emerald-700 border-emerald-200 hover:bg-emerald-50"
+              >
+                <FileCheck className="w-3.5 h-3.5 mr-1.5" />
+                {activePreviewEway?.status === "active"
+                  ? "E-way Bill ✓"
+                  : "E-way Bill"}
+              </Button> */}
+
               <Button
                 size="sm"
                 variant="outline"
@@ -1502,6 +1548,13 @@ export default function InvoiceListPage({
         open={challanOpen}
         onClose={() => setChallanOpen(false)}
         invoiceId={activePreviewId}
+      />
+
+      <EwayBillDialog
+        open={ewayOpen}
+        onClose={() => setEwayOpen(false)}
+        invoiceId={activePreviewId}
+        onChanged={handleEwayChanged}
       />
 
       <AlertDialog open={showCancelConfirm} onOpenChange={setShowCancelConfirm}>

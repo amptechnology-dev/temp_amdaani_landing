@@ -252,6 +252,8 @@ export const generateReferenceInvoiceHTML = ({
   const taxes = Object.entries(calc.gstBreakdown || {});
   const terms = text(storedata.settings?.invoiceTerms);
   const remarks = invoiceData.remarks || formValues.remarks || "";
+    const ewb =
+    invoiceData.ewayBill?.status === "active" ? invoiceData.ewayBill : null;
   // Reserve space for the actual summary/footer before allocating item rows.
   // Extra GST/payment rows and a signature must consume blank table space,
   // rather than pushing the signature onto an otherwise empty printed page.
@@ -622,7 +624,7 @@ ${
   isA4
     ? `      <header class="heading">${storedata.logoUrl ? `<img class="logo" src="${esc(storedata.logoUrl)}" onerror="this.style.visibility='hidden'">` : ""}<div class="company"><h1>${esc(company.toUpperCase())}</h1><p>${esc(storedata.tagline || "")}</p><p>${esc(address)}</p><p>Contact: ${esc(contactLine(storedata))} &nbsp;|&nbsp; GSTIN: ${esc(storedata.gstNumber || "-")}</p></div><div class="doc-title">${title}</div>${isFreePlan ? `<div class="brand">Powered by ${esc(appBrand.name || "AMDAANI")}</div>` : ""}<div class="status ${esc(status)}">${esc(status)}</div></header>
       <div class="info">
-      ${section("INVOICE DETAILS", `<p><b>Invoice No:<br>${esc(invoiceNumber)}</b></p><p>Invoice Date: ${format(invoiceDay, "dd-MMM-yyyy")}</p><p>Invoice Time: ${format(invoiceDay, "hh:mm a")}</p>`)}
+      ${section("INVOICE DETAILS", `<p><b>Invoice No:<br>${esc(invoiceNumber)}</b></p><p>Invoice Date: ${format(invoiceDay, "dd-MMM-yyyy")}</p> ${ewb ? `<p>E-way Bill No:<br><b>${esc(ewb.ewayBillNo)}</b></p>${ewb.vehicleNo ? `<p>Vehicle: ${esc(ewb.vehicleNo)}</p>` : ""}` : ""}`)}
 `
     : `      <div class="document-bar"><div class="doc-title">${title}</div><div class="status ${esc(status)}">${esc(status)}</div></div>
       <div class="info">
@@ -659,7 +661,7 @@ ${
         )}</b></p>`,
       )}
       </div>
-      ${!isA4 ? `<div class="invoice-details"><span>Invoice No: ${esc(invoiceNumber)}</span><span>Invoice Date: ${format(invoiceDay, "dd-MMM-yyyy")} &nbsp; ${format(invoiceDay, "hh:mm a")}</span></div>` : ""}
+      ${!isA4 ? `<div class="invoice-details"><span>Invoice No: ${esc(invoiceNumber)}</span><span>Invoice Date: ${format(invoiceDay, "dd-MMM-yyyy")} &nbsp; ${format(invoiceDay, "hh:mm a")}</span>${ewb ? `<span>E-way Bill: ${esc(ewb.ewayBillNo)}${ewb.vehicleNo ? ` | Veh: ${esc(ewb.vehicleNo)}` : ""}</span>` : ""}</div>` : ""}
       ${
         summaryOnly
           ? ""
