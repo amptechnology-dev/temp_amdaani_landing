@@ -1,7 +1,7 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   output: "standalone",
-  allowedDevOrigins: ["192.168.1.18"],
+  allowedDevOrigins: ["192.168.1.6"],
 
   deploymentId: process.env.NEXT_DEPLOYMENT_ID || undefined,
 
