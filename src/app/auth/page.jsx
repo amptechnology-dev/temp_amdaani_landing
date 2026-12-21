@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Image from "next/image";
 import { motion, AnimatePresence } from "framer-motion";
 import { useTheme } from "../../../context/ThemeContext";
@@ -122,6 +122,14 @@ export default function LoginScreen() {
   const [otpChannel, setOtpChannel] = useState("sms");
   const [otpTarget, setOtpTarget] = useState("");
   const [otpNotice, setOtpNotice] = useState("");
+
+  const otpRef = useRef(null);
+
+  useEffect(() => {
+    if (!isLoading && (step === STEP_OTP || step === STEP_EMAIL_OTP)) {
+      otpRef.current?.focus();
+    }
+  }, [step, isLoading, timerActive]);
 
   const isPhoneValid = /^[6-9]\d{9}$/.test(phone);
   const isNewPhoneValid = /^[6-9]\d{9}$/.test(newPhone);
@@ -546,6 +554,8 @@ export default function LoginScreen() {
                   {/* OTP input */}
                   <div className="flex justify-center">
                     <InputOTP
+                      ref={otpRef}
+                      autoFocus
                       maxLength={6}
                       value={otp}
                       onChange={setOtp}
@@ -728,6 +738,8 @@ export default function LoginScreen() {
                 >
                   <div className="flex justify-center">
                     <InputOTP
+                      ref={otpRef}
+                      autoFocus
                       maxLength={6}
                       value={emailOtp}
                       onChange={setEmailOtp}

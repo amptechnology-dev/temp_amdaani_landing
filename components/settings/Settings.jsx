@@ -15,7 +15,7 @@ import {
   Settings as SettingsIcon,
   IndianRupee,
   ScanBarcode,
-  Layers
+  Layers,
 } from "lucide-react";
 import { useAuth, permissions } from "../../context/AuthContext";
 import api from "../../utils/api";
@@ -240,6 +240,7 @@ export default function Settings() {
     );
 
   const handleBatchToggle = async () => {
+    if (!isBatchEnabled && !guardFeature("batchTracking")) return;
     const turningOn = !isBatchEnabled;
     await updateStoreSettings(
       {
@@ -264,6 +265,7 @@ export default function Settings() {
   };
 
   const handleBatchNumberToggle = async () => {
+    if (!isBatchNumberEnabled && !guardFeature("batchNumberTracking")) return;
     const turningOn = !isBatchNumberEnabled;
     await updateStoreSettings(
       {
@@ -498,7 +500,11 @@ export default function Settings() {
                 <SettingsRow
                   icon={ScanBarcode}
                   title="Barcode, Batch & Expiry"
-                  description="Barcode scan, batch number, mfg/expiry date and Expiry Report"
+                  description={
+                    hasFeature("batchTracking")
+                      ? "Barcode scan, batch number, mfg/expiry date and Expiry Report"
+                      : "Not included in your plan. Upgrade to use"
+                  }
                   right={
                     <Switch
                       checked={isBatchEnabled}
@@ -510,7 +516,11 @@ export default function Settings() {
                 <SettingsRow
                   icon={Layers}
                   title="Batch Number"
-                  description="Auto batch number with optional mfg/expiry date (no barcode)"
+                  description={
+                    hasFeature("batchNumberTracking")
+                      ? "Batch number with manufacture and expiry date (no barcode)"
+                      : "Not included in your plan. Upgrade to use"
+                  }
                   right={
                     <Switch
                       checked={isBatchNumberEnabled}

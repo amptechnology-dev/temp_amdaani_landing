@@ -45,6 +45,8 @@ const ACCESS_ROWS = [
   ["orders", "Orders"],
   ["reports", "Reports"],
   ["purchaseManagement", "Purchase & Vendors"],
+  ["batchTracking", "Barcode, Batch & Expiry"],
+  ["batchNumberTracking", "Batch Number, Mfg & Expiry"],
 ];
 
 export default function PricingPage() {
@@ -95,6 +97,7 @@ export default function PricingPage() {
           usageLimits: plan.usageLimits,
           enabledFeatures: plan.enabledFeatures,
           planType: plan.planType,
+          ai: plan.ai,
           color: planColors[plan.name] || "#2563EB",
           isCurrentPlan:
             subRes.data?.subscription?.plan &&
@@ -315,9 +318,27 @@ export default function PricingPage() {
                     <Gift className="w-5 h-5 text-blue-600" />
                   </div>
                   <h3 className="font-bold text-slate-800">{plan.name}</h3>
-                  <p className="text-blue-600 font-semibold mt-1 text-[14px]">
-                    +{plan.usageLimits?.invoices} invoices
-                  </p>
+                  {plan.usageLimits?.invoices > 0 && (
+                    <p className="text-blue-600 font-semibold mt-1 text-[14px]">
+                      +{plan.usageLimits.invoices} invoices
+                    </p>
+                  )}
+                  {plan.ai?.credit > 0 && (
+                    <p className="text-[13px] text-slate-700 mt-1">
+                      +₹{plan.ai.credit} AI credit
+                    </p>
+                  )}
+                  {ACCESS_ROWS.filter(([k]) => plan.enabledFeatures?.[k]).map(
+                    ([k, label]) => (
+                      <p
+                        key={k}
+                        className="flex items-center gap-2 text-[13px] text-slate-700 mt-1"
+                      >
+                        <Check className="w-4 h-4 text-blue-600" />
+                        {label}
+                      </p>
+                    ),
+                  )}
                   <p className="text-xs text-slate-400 mt-0.5 mb-4">
                     Valid until plan expiry
                   </p>
@@ -471,27 +492,32 @@ export default function PricingPage() {
 
                     {/* Plan access (kon feature pabe) */}
                     <div className="mb-4 space-y-1.5">
-                      {ACCESS_ROWS.map(([k, label]) => (
-                        <div
-                          key={k}
-                          className="flex items-center gap-2 text-[13px]"
-                        >
-                          {plan.enabledFeatures?.[k] ? (
-                            <Check className="w-4 h-4 text-blue-600" />
-                          ) : (
-                            <X className="w-4 h-4 text-slate-300" />
-                          )}
-                          <span
-                            className={
-                              plan.enabledFeatures?.[k]
-                                ? "text-slate-700"
-                                : "text-slate-400"
-                            }
+                      {ACCESS_ROWS.map(([k, label]) => {
+                        const hasAccess =
+                          plan.enabledFeatures?.[k] ||
+                          (isCurrentPlan &&
+                            currentSubscription?.enabledFeatures?.[k]);
+
+                        return (
+                          <div
+                            key={k}
+                            className="flex items-center gap-2 text-[13px]"
                           >
-                            {label}
-                          </span>
-                        </div>
-                      ))}
+                            {hasAccess ? (
+                              <Check className="w-4 h-4 text-blue-600" />
+                            ) : (
+                              <X className="w-4 h-4 text-slate-300" />
+                            )}
+                            <span
+                              className={
+                                hasAccess ? "text-slate-700" : "text-slate-400"
+                              }
+                            >
+                              {label}
+                            </span>
+                          </div>
+                        );
+                      })}
                     </div>
 
                     {/* Features — always visible on desktop, no click-to-expand */}
