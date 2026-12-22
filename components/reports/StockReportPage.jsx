@@ -20,7 +20,7 @@ import {
   FileText,
   FileSpreadsheet,
 } from "lucide-react";
-import api from "../../utils/api";
+import api from "../../utils/api"; // tomar file er api import line ta rakho
 
 /*
   API response shape (per record) → /invoice/stock-report
@@ -334,25 +334,27 @@ export default function StockReportPage() {
   // ── PDF export ───────────────────────────────────────────────────────────
   const buildHTML = () => {
     const txLabel = activeTypeMeta?.label || "All";
-    const allRecords = allRecordsRef.current;
+    const td = "padding:6px;border-bottom:1px solid #eee;font-size:10px;";
+    const th = "padding:6px;border-bottom:1px solid #ddd;font-size:11px;";
+    const tf = "padding:6px;font-weight:bold;border-top:2px solid #333;";
 
-    const bodyRows = allRecords
+    const bodyRows = allRecordsRef.current
       .map(
         (r, i) => `
       <tr>
-        <td style="padding:6px;border-bottom:1px solid #eee;font-size:10px;">${i + 1}</td>
-        <td style="padding:6px;border-bottom:1px solid #eee;font-size:10px;">${safe(r.itemDescription)}</td>
-        <td style="padding:6px;border-bottom:1px solid #eee;font-size:10px;text-align:center;">${num(openingVal(r))}</td>
-        <td style="padding:6px;border-bottom:1px solid #eee;font-size:10px;text-align:center;">${num(r.purchaseQty)}</td>
-        <td style="padding:6px;border-bottom:1px solid #eee;font-size:10px;text-align:center;">${num(r.returnInQty)}</td>
-        <td style="padding:6px;border-bottom:1px solid #eee;font-size:10px;text-align:center;">${num(r.saleQty)}</td>
-        <td style="padding:6px;border-bottom:1px solid #eee;font-size:10px;text-align:center;">${num(r.returnOutQty)}</td>
-        <td style="padding:6px;border-bottom:1px solid #eee;font-size:10px;text-align:center;">${num(r.damageQty)}</td>
-        <td style="padding:6px;border-bottom:1px solid #eee;font-size:10px;text-align:center;">${num(r.expiredQty)}</td>
-        <td style="padding:6px;border-bottom:1px solid #eee;font-size:10px;text-align:center;">${num(adjustmentVal(r))}</td>
-        <td style="padding:6px;border-bottom:1px solid #eee;font-size:10px;text-align:center;">${num(r.closingStock)}</td>
-        <td style="padding:6px;border-bottom:1px solid #eee;font-size:10px;text-align:right;">${fmt(r.currentStockValue)}</td>
-        <td style="padding:6px;border-bottom:1px solid #eee;font-size:10px;text-align:right;">${fmt(r.avgStockValue)}</td>
+        <td style="${td}">${i + 1}</td>
+        <td style="${td}">${safe(r.itemDescription)}</td>
+        <td style="${td}text-align:center;">${num(openingVal(r))}</td>
+        <td style="${td}text-align:center;">${num(r.purchaseQty)}</td>
+        <td style="${td}text-align:center;">${num(r.returnInQty)}</td>
+        <td style="${td}text-align:center;">${num(r.saleQty)}</td>
+        <td style="${td}text-align:center;">${num(r.returnOutQty)}</td>
+        <td style="${td}text-align:center;">${num(r.damageQty)}</td>
+        <td style="${td}text-align:center;">${num(r.expiredQty)}</td>
+        <td style="${td}text-align:center;">${num(adjustmentVal(r))}</td>
+        <td style="${td}text-align:center;">${num(r.closingStock)}</td>
+        <td style="${td}text-align:right;">${fmt(r.currentStockValue)}</td>
+        <td style="${td}text-align:right;">${fmt(r.avgStockValue)}</td>
       </tr>`,
       )
       .join("");
@@ -367,12 +369,6 @@ export default function StockReportPage() {
         .chips { display:flex; flex-wrap:wrap; gap:6px; margin-bottom:14px; }
         .chip  { background:#f0f0f0; border:1px solid #ddd; border-radius:12px; padding:4px 10px; font-size:10px; }
         .footer{ margin-top:14px; color:#888; font-size:9px; display:flex; justify-content:space-between; }
-        thead th {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-    box-shadow: 0 1px 0 #ddd;
-  }
       </style></head><body>
         <h2 style="text-align:center;">${storeName}</h2>
         ${address ? `<p style="text-align:center;">${address}</p>` : ""}
@@ -389,36 +385,36 @@ export default function StockReportPage() {
         <table style="width:100%;border-collapse:collapse;">
           <thead>
             <tr style="background:#f0f4ff;">
-              <th style="padding:6px;border-bottom:1px solid #ddd;font-size:11px;text-align:left;">#</th>
-              <th style="padding:6px;border-bottom:1px solid #ddd;font-size:11px;text-align:left;">Item</th>
-              <th style="padding:6px;border-bottom:1px solid #ddd;font-size:11px;text-align:center;">Opening(+)</th>
-              <th style="padding:6px;border-bottom:1px solid #ddd;font-size:11px;text-align:center;">Purchase(+)</th>
-              <th style="padding:6px;border-bottom:1px solid #ddd;font-size:11px;text-align:center;">Sale Ret.(+)</th>
-              <th style="padding:6px;border-bottom:1px solid #ddd;font-size:11px;text-align:center;">Sale(-)</th>
-              <th style="padding:6px;border-bottom:1px solid #ddd;font-size:11px;text-align:center;">Purch.Ret.(-)</th>
-              <th style="padding:6px;border-bottom:1px solid #ddd;font-size:11px;text-align:center;">Damage(-)</th>
-              <th style="padding:6px;border-bottom:1px solid #ddd;font-size:11px;text-align:center;">Expired(-)</th>
-              <th style="padding:6px;border-bottom:1px solid #ddd;font-size:11px;text-align:center;">Adjustment(+-)</th>
-              <th style="padding:6px;border-bottom:1px solid #ddd;font-size:11px;text-align:center;">Closing</th>
-              <th style="padding:6px;border-bottom:1px solid #ddd;font-size:11px;text-align:right;">Stock Value</th>
-              <th style="padding:6px;border-bottom:1px solid #ddd;font-size:11px;text-align:right;">Avg Value</th>
+              <th style="${th}text-align:left;">#</th>
+              <th style="${th}text-align:left;">Item</th>
+              <th style="${th}text-align:center;">Opening(+)</th>
+              <th style="${th}text-align:center;">Purchase(+)</th>
+              <th style="${th}text-align:center;">Sale Ret.(+)</th>
+              <th style="${th}text-align:center;">Sale(-)</th>
+              <th style="${th}text-align:center;">Purch.Ret.(-)</th>
+              <th style="${th}text-align:center;">Damage(-)</th>
+              <th style="${th}text-align:center;">Expired(-)</th>
+              <th style="${th}text-align:center;">Adjustment(+-)</th>
+              <th style="${th}text-align:center;">Closing</th>
+              <th style="${th}text-align:right;">Stock Value</th>
+              <th style="${th}text-align:right;">Avg Value</th>
             </tr>
           </thead>
           <tbody>
             ${bodyRows || `<tr><td colspan="13" style="padding:12px;text-align:center;">No records</td></tr>`}
             <tr>
-              <td colspan="2" style="padding:6px;text-align:right;font-weight:bold;border-top:2px solid #333;">TOTAL</td>
-              <td style="padding:6px;text-align:center;font-weight:bold;border-top:2px solid #333;">${fmt(totals.openingQty)}</td>
-              <td style="padding:6px;text-align:center;font-weight:bold;border-top:2px solid #333;">${fmt(totals.purchaseQty)}</td>
-              <td style="padding:6px;text-align:center;font-weight:bold;border-top:2px solid #333;">${fmt(totals.returnInQty)}</td>
-              <td style="padding:6px;text-align:center;font-weight:bold;border-top:2px solid #333;">${fmt(totals.saleQty)}</td>
-              <td style="padding:6px;text-align:center;font-weight:bold;border-top:2px solid #333;">${fmt(totals.returnOutQty)}</td>
-              <td style="padding:6px;text-align:center;font-weight:bold;border-top:2px solid #333;">${fmt(totals.damageQty)}</td>
-              <td style="padding:6px;text-align:center;font-weight:bold;border-top:2px solid #333;">${fmt(totals.expiredQty)}</td>
-              <td style="padding:6px;text-align:center;font-weight:bold;border-top:2px solid #333;">${fmt(totals.adjustmentQty)}</td>
-              <td style="padding:6px;text-align:center;font-weight:bold;border-top:2px solid #333;">${fmt(totals.closingStock)}</td>
-              <td style="padding:6px;text-align:right;font-weight:bold;border-top:2px solid #333;">${fmt(totals.stockValue)}</td>
-              <td style="padding:6px;text-align:right;font-weight:bold;border-top:2px solid #333;">${fmt(totals.averageStockValue)}</td>
+              <td colspan="2" style="${tf}text-align:right;">TOTAL</td>
+              <td style="${tf}text-align:center;">${fmt(totals.openingQty)}</td>
+              <td style="${tf}text-align:center;">${fmt(totals.purchaseQty)}</td>
+              <td style="${tf}text-align:center;">${fmt(totals.returnInQty)}</td>
+              <td style="${tf}text-align:center;">${fmt(totals.saleQty)}</td>
+              <td style="${tf}text-align:center;">${fmt(totals.returnOutQty)}</td>
+              <td style="${tf}text-align:center;">${fmt(totals.damageQty)}</td>
+              <td style="${tf}text-align:center;">${fmt(totals.expiredQty)}</td>
+              <td style="${tf}text-align:center;">${fmt(totals.adjustmentQty)}</td>
+              <td style="${tf}text-align:center;">${fmt(totals.closingStock)}</td>
+              <td style="${tf}text-align:right;">${fmt(totals.stockValue)}</td>
+              <td style="${tf}text-align:right;">${fmt(totals.averageStockValue)}</td>
             </tr>
           </tbody>
         </table>
@@ -453,15 +449,14 @@ export default function StockReportPage() {
       return;
     }
     try {
-      const allRecords = allRecordsRef.current;
-      const data = allRecords.map((r, i) => ({
+      const data = allRecordsRef.current.map((r, i) => ({
         "SL no": i + 1,
         Item: safe(r.itemDescription),
         "Opening Stock": num(openingVal(r)),
         Purchase: num(r.purchaseQty),
-        "Purchase Return": num(r.returnInQty),
+        "Sales Return": num(r.returnInQty),
         Sale: num(r.saleQty),
-        "Sales Return": num(r.returnOutQty),
+        "Purchase Return": num(r.returnOutQty),
         Damage: num(r.damageQty),
         Expired: num(r.expiredQty),
         Adjustment: num(adjustmentVal(r)),
@@ -472,14 +467,14 @@ export default function StockReportPage() {
       data.push({
         "SL no": "",
         Item: `TOTAL (${totals.count} items)`,
-        "Opening Stock": num(openingVal(r)),
+        "Opening Stock": totals.openingQty,
         Purchase: totals.purchaseQty,
-        "Purchase Return": totals.returnInQty,
+        "Sales Return": totals.returnInQty,
         Sale: totals.saleQty,
-        "Sales Return": totals.returnOutQty,
+        "Purchase Return": totals.returnOutQty,
         Damage: totals.damageQty,
         Expired: totals.expiredQty,
-        Adjustment: num(adjustmentVal(r)),
+        Adjustment: totals.adjustmentQty,
         "Closing Stock": totals.closingStock,
         "Current Stock Value": totals.stockValue,
         "Average Stock Value": totals.averageStockValue,
@@ -491,18 +486,10 @@ export default function StockReportPage() {
         wch: Math.max(14, k.length + 2),
       }));
       XLSX.utils.book_append_sheet(wb, ws, "Stock Report");
-
-      const wbout = XLSX.write(wb, { type: "array", bookType: "xlsx" });
-      const blob = new Blob([wbout], { type: "application/octet-stream" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `Stock_Report_${new Date().toISOString().slice(0, 10)}.xlsx`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
-      URL.revokeObjectURL(url);
-
+      XLSX.writeFile(
+        wb,
+        `Stock_Report_${new Date().toISOString().slice(0, 10)}.xlsx`,
+      );
       toast.success("Excel file downloaded.");
     } catch (e) {
       console.error("Excel export error:", e?.message);
@@ -803,43 +790,27 @@ export default function StockReportPage() {
                       <th className="text-left font-semibold px-4 py-3">
                         Item
                       </th>
-                      <th className="text-right font-semibold px-4 py-3">
-                        Opening(+)
-                      </th>
-                      <th className="text-right font-semibold px-4 py-3">
-                        Purchase(+)
-                      </th>
-                      <th className="text-right font-semibold px-4 py-3">
-                        Sale Ret.(+)
-                      </th>
-                      <th className="text-right font-semibold px-4 py-3">
-                        Sale(-)
-                      </th>
-                      <th className="text-right font-semibold px-4 py-3">
-                        Purch.Ret.(-)
-                      </th>
-                      <th className="text-right font-semibold px-4 py-3">
-                        Damage(-)
-                      </th>
-                      <th className="text-right font-semibold px-4 py-3">
-                        Expired(-)
-                      </th>
-                      <th className="text-right font-semibold px-4 py-3">
-                        Adj.(+-)
-                      </th>
-                      <th className="text-right font-semibold px-4 py-3">
-                        Closing
-                      </th>
-                      <th className="text-right font-semibold px-4 py-3">
-                        Stock Value
-                      </th>
-                      <th className="text-right font-semibold px-4 py-3">
-                        Avg Value
-                      </th>
+                      {[
+                        "Opening(+)",
+                        "Purchase(+)",
+                        "Sale Ret.(+)",
+                        "Sale(-)",
+                        "Purch.Ret.(-)",
+                        "Damage(-)",
+                        "Expired(-)",
+                        "Adj.(+-)",
+                        "Closing",
+                        "Stock Value",
+                        "Avg Value",
+                      ].map((h) => (
+                        <th key={h} className="text-right font-semibold px-4 py-3">
+                          {h}
+                        </th>
+                      ))}
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {records?.map((r, i) => (
+                    {records.map((r, i) => (
                       <tr
                         key={`${r._id || r.id || "row"}-${i}`}
                         className="hover:bg-slate-50 transition-colors"

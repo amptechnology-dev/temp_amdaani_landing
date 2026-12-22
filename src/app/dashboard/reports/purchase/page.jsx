@@ -1,9 +1,16 @@
-import PurchaseReportPage from "../../../../../components/reports/PurchaseReportPage.jsx";
+"use client";
 
-const PurchaseReport = () => {
-  return <PurchaseReportPage />;
-};
+import ReportTabs from "@/components/ReportTabs";
+import PurchaseRegister from "./PurchaseRegister";
+import CancelledReport from "../cancelled-sales/page";
 
-export default PurchaseReport;
-
-export const dynamic = "force-dynamic";
+export default function PurchaseReportPage() {
+  return (
+    <ReportTabs
+      tabs={[
+        { key: "purchase", label: "Purchase Report", content: <PurchaseRegister /> },
+        { key: "cancelled", label: "Cancelled Purchase", content: <CancelledReport type="purchase" /> },
+      ]}
+    />
+  );
+}
