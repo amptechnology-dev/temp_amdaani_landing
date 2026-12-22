@@ -81,7 +81,8 @@ export default function AddItemsPage({
             const qty = getQty(product._id);
             const inCart = qty > 0;
             const stock = getStock(product);
-            const outOfStock = stock <= 0;
+            const isService = product.type === "service";
+            const outOfStock = !isService && stock <= 0;
             const price = Number(product.sellingPrice ?? 0);
             const discountPrice = Number(product.discountPrice ?? 0);
             const finalPrice =
@@ -126,17 +127,19 @@ export default function AddItemsPage({
                         </span>
                       )}
 
-                      <span
-                        className={`text-[11px] font-medium px-2.5 py-1 rounded-full border ${
-                          outOfStock
-                            ? "bg-rose-50 text-rose-500 border-rose-200"
-                            : stock <= 5
-                              ? "bg-orange-50 text-orange-600 border-orange-200"
-                              : "bg-emerald-50 text-emerald-600 border-emerald-200"
-                        }`}
-                      >
-                        {stock} in stock
-                      </span>
+                      {!isService && (
+                        <span
+                          className={`text-[11px] font-medium px-2.5 py-1 rounded-full border ${
+                            outOfStock
+                              ? "bg-rose-50 text-rose-500 border-rose-200"
+                              : stock <= 5
+                                ? "bg-orange-50 text-orange-600 border-orange-200"
+                                : "bg-emerald-50 text-emerald-600 border-emerald-200"
+                          }`}
+                        >
+                          {stock} in stock
+                        </span>
+                      )}
                     </div>
                   </div>
 
@@ -177,7 +180,7 @@ export default function AddItemsPage({
                         variant="ghost"
                         className="w-8 h-8 rounded-full bg-blue-600 hover:bg-blue-700"
                         onClick={() => onAdd(product)}
-                        disabled={qty >= stock && stock > 0}
+                        disabled={!isService && qty >= stock && stock > 0}
                       >
                         <Plus className="w-4 h-4 text-white" />
                       </Button>

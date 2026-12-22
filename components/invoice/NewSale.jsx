@@ -484,6 +484,10 @@ export default function SalesFlow() {
     return {
       _id: productId || `${it.name}-${Math.random()}`,
       name: it.name || p.name || "Item",
+      type:
+        p.type ||
+        allProducts.find((x) => x._id === productId)?.type ||
+        "product",
       sellingPrice: Number(it.sellingPrice ?? p.sellingPrice ?? 0),
       gstRate: Number(it.gstRate ?? p.gstRate ?? 0),
       isTaxInclusive: Boolean(it.isTaxInclusive ?? p.isTaxInclusive ?? false),
@@ -728,6 +732,7 @@ export default function SalesFlow() {
           _id: key,
           product: pid,
           name: product.name,
+          type: product.type || "product",
           sellingPrice: Number(product.sellingPrice || 0),
           gstRate: Number(product.gstRate || 0),
           isTaxInclusive: Boolean(product.isTaxInclusive),
@@ -750,7 +755,7 @@ export default function SalesFlow() {
 
   // ✅ NEW: with batch tracking ON → auto-pick FEFO batch (earliest non-expired)
   const addToCartSmart = async (product, forcedBatch) => {
-    if (!isBatchEnabled || forcedBatch)
+    if (!isBatchEnabled || product.type === "service" || forcedBatch)
       return addToCart(product, forcedBatch || null);
     let batch = null;
     try {

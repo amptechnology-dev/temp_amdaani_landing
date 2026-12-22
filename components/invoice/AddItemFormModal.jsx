@@ -1315,7 +1315,7 @@ export default function AddItemFormModal({
   editItem = null,
 }) {
   const isEditMode = Boolean(editItem);
-  const { isMrpEnabled, storeSettings } = useAuth();
+  const { isMrpEnabled, storeSettings, isStockEnabled } = useAuth();
   const isBarcodeEnabled = Boolean(storeSettings?.batchTracking);
   const isBatchEnabled =
     isBarcodeEnabled || Boolean(storeSettings?.batchNumberTracking);
@@ -1475,6 +1475,7 @@ export default function AddItemFormModal({
     if (!activeItem) {
       return {
         itemName: initialItemName,
+        type: "product",
         itemCode: "",
         hsnCode: "",
         unit: "",
@@ -1544,6 +1545,7 @@ export default function AddItemFormModal({
 
     return {
       itemName: activeItem.name || "",
+      type: activeItem.type || "product",
       itemCode: activeItem.sku || "",
       hsnCode: activeItem.hsn || "",
       unit: matchedUnit ? matchedUnit.name : "",
@@ -1569,6 +1571,9 @@ export default function AddItemFormModal({
 
   const handleSubmit = async (values, { resetForm, setSubmitting }) => {
     try {
+      const isService = values.type === "service";
+      const allowOpeningStock = !isService && isStockEnabled;
+      const useBatch = isBatchEnabled && !isService;
       const taxValidationErrors = validateTaxRates({
         salesTaxOption: selectedTaxOption,
         salesTaxRate: selectedTaxRate,
@@ -1616,11 +1621,13 @@ export default function AddItemFormModal({
               )
             : 0;
 
-      const stockErrors = validateOpeningStockValues(
-        values.openingStock,
-        values.openingStockValue,
-        isEditMode && canUpdateExisting,
-      );
+      const stockErrors = allowOpeningStock
+        ? validateOpeningStockValues(
+            values.openingStock,
+            values.openingStockValue,
+            isEditMode && canUpdateExisting,
+          )
+        : {};
       if (Object.keys(stockErrors).length > 0) {
         toast.error(Object.values(stockErrors)[0]);
         setShowOpeningStock(true);
@@ -1629,7 +1636,7 @@ export default function AddItemFormModal({
       }
 
       if (
-        isBatchEnabled &&
+        useBatch &&
         values.mfgDate &&
         values.expiryDate &&
         values.expiryDate < values.mfgDate
@@ -1640,17 +1647,7 @@ export default function AddItemFormModal({
       }
 
       if (
-        isBatchEnabled &&
-        Number(values.openingStock) > 0 &&
-        !values.batchNo?.trim()
-      ) {
-        toast.error("Batch number is required when opening stock is added");
-        setSubmitting(false);
-        return;
-      }
-
-      if (
-        isBatchEnabled &&
+        useBatch &&
         values.batchNo?.trim() &&
         !isValidBatchNo(values.batchNo)
       ) {
@@ -1661,6 +1658,7 @@ export default function AddItemFormModal({
 
       const payload = {
         name: values.itemName,
+        type: values.type,
         unit: values.unit,
         category: isValidObjectId(values.category) ? values.category : "",
         sku: values.itemCode || "",
@@ -1690,7 +1688,7 @@ export default function AddItemFormModal({
               barcodeGenerated: Boolean(values.barcodeGenerated),
             }
           : {}),
-        ...(isBatchEnabled
+        ...(useBatch
           ? {
               batchNo: values.batchNo?.trim() || "",
               mfgDate: values.mfgDate || null,
@@ -1704,7 +1702,7 @@ export default function AddItemFormModal({
       const hasOpeningValue =
         values.openingStockValue !== "" && values.openingStockValue != null;
 
-      if (hasOpeningStock || hasOpeningValue) {
+      if (allowOpeningStock && (hasOpeningStock || hasOpeningValue)) {
         payload.openingStock = hasOpeningStock
           ? Number(values.openingStock)
           : 0;
@@ -1797,6 +1795,24 @@ export default function AddItemFormModal({
 
               return (
                 <Form className="space-y-2">
+                  {/* ---- Product / Service toggle ---- */}
+                  <div className="inline-flex rounded-lg border border-slate-200 bg-slate-100 p-1">
+                    {["product", "service"].map((t) => (
+                      <button
+                        key={t}
+                        type="button"
+                        onClick={() => setFieldValue("type", t)}
+                        className={`px-4 py-1 rounded-md text-xs font-semibold capitalize ${
+                          values.type === t
+                            ? "bg-white text-blue-600 shadow-sm"
+                            : "text-slate-500"
+                        }`}
+                      >
+                        {t}
+                      </button>
+                    ))}
+                  </div>
+
                   {/* ---- Item basic fields (single clean row) ---- */}
                   <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
                     <div className="sm:col-span-2">
@@ -1834,7 +1850,7 @@ export default function AddItemFormModal({
 
                     <HsnCodeSection
                       value={values.hsnCode}
-                      gstRate={selectedTaxRate?.rate ?? values.gstRate}
+                      gstRate={selectedTaxRate?.rate}
                       onHsnSelect={(hsn) => {
                         if (!hsn) {
                           setFieldValue("hsnCode", "");
@@ -1865,75 +1881,83 @@ export default function AddItemFormModal({
                     />
                   </div>
 
-                  {isBatchEnabled && (
-                    <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 space-y-2">
-                      <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm">
-                        <ScanBarcode className="w-3.5 h-3.5 text-blue-600" />
-                        {isBarcodeEnabled
-                          ? "Barcode, Batch & Expiry"
-                          : "Batch & Expiry (optional)"}
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                        {isBarcodeEnabled && (
-                          <div>
-                            <Label>Barcode</Label>
-                            <BarcodeField
-                              value={values.barcode}
-                              productName={values.itemName}
-                              onChange={(v, generated) => {
-                                setFieldValue("barcode", v);
-                                setFieldValue(
-                                  "barcodeGenerated",
-                                  Boolean(generated),
-                                );
-                                if (generated && !values.batchNo) {
-                                  setFieldValue("batchNo", v);
-                                }
-                              }}
-                            />
-                          </div>
+                  {isBatchEnabled &&
+                    (isBarcodeEnabled || values.type !== "service") && (
+                      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 space-y-2">
+                        <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm">
+                          <ScanBarcode className="w-3.5 h-3.5 text-blue-600" />
+                          {values.type === "service"
+                            ? "Barcode"
+                            : isBarcodeEnabled
+                              ? "Barcode, Batch & Expiry"
+                              : "Batch & Expiry (optional)"}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+                          {isBarcodeEnabled && (
+                            <div>
+                              <Label>Barcode</Label>
+                              <BarcodeField
+                                value={values.barcode}
+                                productName={values.itemName}
+                                onChange={(v, generated) => {
+                                  setFieldValue("barcode", v);
+                                  setFieldValue(
+                                    "barcodeGenerated",
+                                    Boolean(generated),
+                                  );
+                                  if (generated && !values.batchNo) {
+                                    setFieldValue("batchNo", v);
+                                  }
+                                }}
+                              />
+                            </div>
+                          )}
+                          {values.type !== "service" && (
+                            <>
+                              <div>
+                                <Label>Batch No</Label>
+                                <div className="mt-0.5">
+                                  <BatchNoField
+                                    value={values.batchNo}
+                                    productId={activeItem?._id}
+                                    onChange={(v) =>
+                                      setFieldValue("batchNo", v)
+                                    }
+                                  />
+                                </div>
+                              </div>
+                              <div>
+                                <Label>Manufacture Date</Label>
+                                <Input
+                                  type="date"
+                                  name="mfgDate"
+                                  value={values.mfgDate}
+                                  onChange={handleChange}
+                                  className="mt-0.5 h-9"
+                                />
+                              </div>
+                              <div>
+                                <Label>Expiry Date</Label>
+                                <Input
+                                  type="date"
+                                  name="expiryDate"
+                                  value={values.expiryDate}
+                                  min={values.mfgDate || undefined}
+                                  onChange={handleChange}
+                                  className="mt-0.5 h-9"
+                                />
+                              </div>
+                            </>
+                          )}
+                        </div>
+                        {values.type !== "service" && (
+                          <p className="text-[11px] text-slate-400">
+                            Leave blank to auto-generate a batch number when
+                            stock is added.
+                          </p>
                         )}
-                        <div>
-                          <Label>
-                            Batch No
-                            {Number(values.openingStock) > 0 ? " *" : ""}
-                          </Label>
-                          <div className="mt-0.5">
-                            <BatchNoField
-                              value={values.batchNo}
-                              productId={activeItem?._id}
-                              onChange={(v) => setFieldValue("batchNo", v)}
-                            />
-                          </div>
-                        </div>
-                        <div>
-                          <Label>Manufacture Date</Label>
-                          <Input
-                            type="date"
-                            name="mfgDate"
-                            value={values.mfgDate}
-                            onChange={handleChange}
-                            className="mt-0.5 h-9"
-                          />
-                        </div>
-                        <div>
-                          <Label>Expiry Date</Label>
-                          <Input
-                            type="date"
-                            name="expiryDate"
-                            value={values.expiryDate}
-                            min={values.mfgDate || undefined}
-                            onChange={handleChange}
-                            className="mt-0.5 h-9"
-                          />
-                        </div>
                       </div>
-                      <p className="text-[11px] text-slate-400">
-                        Enter a batch number or click the wand to generate one.
-                        Required when Opening Stock is greater than 0.
-                      </p>
-                    </div>
-                  )}
+                    )}
 
                   {/* ---- Price — Purchase row, then Sales row (stacked) ---- */}
                   <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm pt-0.5">
@@ -2170,83 +2194,85 @@ export default function AddItemFormModal({
                   )}
 
                   {/* ---- Opening Stock — collapsible ---- */}
-                  <div className="pt-0">
-                    <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm mb-0.5">
-                      <Warehouse className="w-3.5 h-3.5 text-blue-600" />
-                      Opening Stock
-                    </div>
-                    <Separator className="!mb-1" />
-
-                    {!showOpeningStock ? (
-                      <div className="space-y-1.5">
-                        <button
-                          type="button"
-                          onClick={() => setShowOpeningStock(true)}
-                          className="text-xs font-medium text-blue-600 border border-blue-100 rounded-full px-3 py-1"
-                        >
-                          {values.openingStock
-                            ? "Edit Opening Stock"
-                            : "+ Add Opening Stock"}
-                        </button>
-
-                        {values.openingStock && values.openingStockValue && (
-                          <p className="text-xs text-slate-500">
-                            Opening Stock:{" "}
-                            <span className="font-medium text-slate-700">
-                              {values.openingStock}
-                            </span>
-                            {", "}Value:{" "}
-                            <span className="font-medium text-slate-700">
-                              ₹{values.openingStockValue}
-                            </span>
-                          </p>
-                        )}
+                  {values.type !== "service" && isStockEnabled && (
+                    <div className="pt-0">
+                      <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm mb-0.5">
+                        <Warehouse className="w-3.5 h-3.5 text-blue-600" />
+                        Opening Stock
                       </div>
-                    ) : (
-                      <div className="space-y-2 bg-slate-50 rounded-xl p-2.5 border border-slate-200">
-                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                          <div>
-                            <Label>Opening Stock Qty</Label>
-                            <Input
-                              name="openingStock"
-                              value={values.openingStock}
-                              onChange={handleChange}
-                              placeholder="Quantity"
-                              type="number"
-                              className="mt-0.5 h-9"
-                            />
-                          </div>
-                          <div>
-                            <Label>Opening Stock Value</Label>
-                            <Input
-                              name="openingStockValue"
-                              value={values.openingStockValue}
-                              onChange={handleChange}
-                              placeholder="Total value (₹)"
-                              type="number"
-                              className="mt-0.5 h-9"
-                            />
-                          </div>
-                          <div className="flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2 h-9">
-                            <Info className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                            <p className="text-xs text-blue-700 italic">
-                              Value = Qty × Purchase rate
+                      <Separator className="!mb-1" />
+
+                      {!showOpeningStock ? (
+                        <div className="space-y-1.5">
+                          <button
+                            type="button"
+                            onClick={() => setShowOpeningStock(true)}
+                            className="text-xs font-medium text-blue-600 border border-blue-100 rounded-full px-3 py-1"
+                          >
+                            {values.openingStock
+                              ? "Edit Opening Stock"
+                              : "+ Add Opening Stock"}
+                          </button>
+
+                          {values.openingStock && values.openingStockValue && (
+                            <p className="text-xs text-slate-500">
+                              Opening Stock:{" "}
+                              <span className="font-medium text-slate-700">
+                                {values.openingStock}
+                              </span>
+                              {", "}Value:{" "}
+                              <span className="font-medium text-slate-700">
+                                ₹{values.openingStockValue}
+                              </span>
                             </p>
-                          </div>
+                          )}
                         </div>
+                      ) : (
+                        <div className="space-y-2 bg-slate-50 rounded-xl p-2.5 border border-slate-200">
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
+                            <div>
+                              <Label>Opening Stock Qty</Label>
+                              <Input
+                                name="openingStock"
+                                value={values.openingStock}
+                                onChange={handleChange}
+                                placeholder="Quantity"
+                                type="number"
+                                className="mt-0.5 h-9"
+                              />
+                            </div>
+                            <div>
+                              <Label>Opening Stock Value</Label>
+                              <Input
+                                name="openingStockValue"
+                                value={values.openingStockValue}
+                                onChange={handleChange}
+                                placeholder="Total value (₹)"
+                                type="number"
+                                className="mt-0.5 h-9"
+                              />
+                            </div>
+                            <div className="flex items-center gap-2 bg-blue-50 border border-blue-100 rounded-lg px-3 py-2 h-9">
+                              <Info className="w-3.5 h-3.5 text-blue-600 shrink-0" />
+                              <p className="text-xs text-blue-700 italic">
+                                Value = Qty × Purchase rate
+                              </p>
+                            </div>
+                          </div>
 
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setShowOpeningStock(false)}
-                          className="w-full"
-                        >
-                          Close
-                        </Button>
-                      </div>
-                    )}
-                  </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setShowOpeningStock(false)}
+                            className="w-full"
+                          >
+                            Close
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <DialogFooter className="pt-0">
                     <Button

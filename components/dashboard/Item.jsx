@@ -366,6 +366,7 @@ export default function ItemsPage() {
                     item.discountPrice > 0
                       ? item.sellingPrice - item.discountPrice
                       : item.sellingPrice;
+                  const isService = item.type === "service";
                   const stock = item.currentStock ?? 0;
                   const sColor = stockColor(stock);
 
@@ -409,12 +410,15 @@ export default function ItemsPage() {
 
                       {isStockEnabled && (
                         <td className="px-3 py-2 text-right align-middle">
-                          <span
-                            className="font-bold text-sm"
-                            style={{ color: sColor }}
-                          >
-                            {stock}
-                          </span>
+                          {isService ? (
+                            <Badge variant="outline" className="text-[10px]">
+                              Service
+                            </Badge>
+                          ) : (
+                            <span className="font-bold text-sm" style={{ color: sColor }}>
+                              {stock}
+                            </span>
+                          )}
                         </td>
                       )}
 
@@ -444,7 +448,7 @@ export default function ItemsPage() {
 
                       <td className="px-3 py-2 align-middle" onClick={(e) => e.stopPropagation()}>
                         <div className="flex items-center justify-center gap-1.5">
-                          {canManageStock && (
+                          {canManageStock && !isService && (
                             <button
                               onClick={() => openStockTransactions(item)}
                               title="Stock Transactions"

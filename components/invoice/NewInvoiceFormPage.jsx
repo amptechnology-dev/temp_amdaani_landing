@@ -864,7 +864,9 @@ function InlineProductCombobox({
                   <span className="text-blue-600 font-semibold text-xs block">
                     ₹{Number(p.sellingPrice ?? 0).toFixed(2)}
                   </span>
-                  <StockBadge stock={p.currentStock} />
+                  {p.type !== "service" && (
+                    <StockBadge stock={p.currentStock} />
+                  )}
                 </div>
               </div>
             ))}
@@ -1443,6 +1445,7 @@ export default function NewInvoiceFormPage({
         : Number(updatedProduct.discountPrice || 0);
 
     handleUpdateItemField(cartItemId, "name", updatedProduct.name);
+    handleUpdateItemField(cartItemId, "type", updatedProduct.type || "product");
     handleUpdateItemField(
       cartItemId,
       "sellingPrice",
@@ -1890,6 +1893,10 @@ export default function NewInvoiceFormPage({
               <tbody>
                 {cartItems.map((item, i) => {
                   const discountType = item.discountType || "amount";
+                  const isService =
+                    (item.type ||
+                      productById.get(String(item.product ?? item._id))
+                        ?.type) === "service";
                   return (
                     <tr
                       key={item._id}
@@ -1909,8 +1916,11 @@ export default function NewInvoiceFormPage({
                           qty={item.qty}
                           total={item.total}
                           stock={
-                            stockById.get(String(item.product ?? item._id)) ??
-                            item.currentStock
+                            isService
+                              ? undefined
+                              : (stockById.get(
+                                  String(item.product ?? item._id),
+                                ) ?? item.currentStock)
                           }
                         />
                         {showPurchaseRate && (
@@ -1920,15 +1930,17 @@ export default function NewInvoiceFormPage({
                             )}
                           />
                         )}
-                        <ReservedStockInfo
-                          info={reservedMap[String(item.product ?? item._id)]}
-                          cartQty={
-                            cartQtyById[String(item.product ?? item._id)]
-                          }
-                          sourceOrderId={sourceOrderId}
-                          showWarning={!isEditMode}
-                        />
-                        {isBatchEnabled && (
+                        {!isService && (
+                          <ReservedStockInfo
+                            info={reservedMap[String(item.product ?? item._id)]}
+                            cartQty={
+                              cartQtyById[String(item.product ?? item._id)]
+                            }
+                            sourceOrderId={sourceOrderId}
+                            showWarning={!isEditMode}
+                          />
+                        )}
+                        {isBatchEnabled && !isService && (
                           <div className="mt-1 flex items-center gap-1.5 flex-wrap">
                             <InvoiceBatchSelect
                               productId={item.product ?? item._id}

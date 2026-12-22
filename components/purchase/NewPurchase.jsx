@@ -415,6 +415,7 @@ export default function PurchaseFlow() {
           _id: pid,
           product: pid,
           name: product.name,
+          type: product.type || "product",
           costPrice: Number(product.costPrice || 0),
           purchaseDiscount: purchaseDiscountDisplayValue,
           purchaseDiscountType,
@@ -437,7 +438,7 @@ export default function PurchaseFlow() {
 
   // ✅ NEW: batch tracking ON হলে product-এর existing batch এনে prefill করে
   const addToCartSmart = async (product, forcedBatch) => {
-    if (!isBatchEnabled) return addToCart(product);
+    if (!isBatchEnabled || product.type === "service") return addToCart(product);
     if (forcedBatch) return addToCart(product, forcedBatch);
 
     let batch = null;
@@ -539,16 +540,16 @@ export default function PurchaseFlow() {
     if (isBatchEnabled) {
       const today = format(new Date(), "yyyy-MM-dd");
       for (const it of invoiceCalculations.computedItems) {
+        const type =
+          it.type || allProducts.find((p) => p._id === it.product)?.type;
+        if (type === "service") continue;
+
         const mfg = normalizeDate(it.mfgDate);
         const exp = normalizeDate(it.expiryDate);
         const bn =
           (it.batchNo || "").trim() ||
           (it.barcodeAsBatch ? (it.barcode || "").trim() : "");
-        if (!bn) {
-          toast.error(`${it.name}: batch number is required`);
-          return null;
-        }
-        if (!isValidBatchNo(bn)) {
+        if (bn && !isValidBatchNo(bn)) {
           toast.error(
             `${it.name}: batch number must contain at least one letter or digit`,
           );
@@ -646,7 +647,10 @@ export default function PurchaseFlow() {
         createdInvoice: true,
         invoiceData: res.data,
         formValues,
-        cartItems: invoiceCalculations.computedItems,
+        cartItems: invoiceCalculations.computedItems.map((it, i) => ({
+          ...it,
+          batchNo: res.data?.items?.[i]?.batchNo || it.batchNo,
+        })),
         invoiceCalculations,
         invoiceNumber: purchaseNumber,
         storedata,

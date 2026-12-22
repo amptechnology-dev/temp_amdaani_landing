@@ -86,9 +86,11 @@ export default function AddPurchaseItemsPage({
 
                     <div className="flex items-center gap-2 mt-2 flex-wrap">
                       <span className="text-blue-600 font-bold">₹{costPrice.toFixed(2)}</span>
-                      <span className="text-[11px] font-medium px-2.5 py-1 rounded-full border bg-slate-50 text-slate-500 border-slate-200">
-                        {stock} in stock
-                      </span>
+                      {product.type !== "service" && (
+                        <span className="text-[11px] font-medium px-2.5 py-1 rounded-full border bg-slate-50 text-slate-500 border-slate-200">
+                          {stock} in stock
+                        </span>
+                      )}
                     </div>
                   </div>
 

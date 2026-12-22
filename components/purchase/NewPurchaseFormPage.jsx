@@ -627,8 +627,8 @@ function CustomerRequiredModal({ open, onClose }) {
           Vendor Required
         </h3>
         <p className="text-sm text-slate-500 mb-4 leading-relaxed">
-          Partial payment নিতে হলে আগে একজন Vendor সিলেক্ট করতে হবে বা মোবাইল
-          নম্বর / নাম দিয়ে এন্ট্রি করতে হবে।
+          Please select a vendor, or enter a name or mobile number, before making
+          a partial payment.
         </p>
         <Button
           onClick={onClose}
@@ -821,7 +821,9 @@ function InlineProductCombobox({ products, onSelect, onCreateNew, onRefresh }) {
                   <span className="text-blue-600 font-semibold text-xs block">
                     ₹{Number(p.costPrice ?? 0).toFixed(2)}
                   </span>
-                  <StockBadge stock={p.currentStock} />
+                  {p.type !== "service" && (
+                    <StockBadge stock={p.currentStock} />
+                  )}
                 </div>
               </div>
             ))}
@@ -1192,6 +1194,7 @@ export default function NewPurchaseFormPage({
       const targetId = editingCartItem.cartItemId || editingCartItem._id;
 
       handleUpdateItemField(targetId, "name", newItem.name);
+      handleUpdateItemField(targetId, "type", newItem.type || "product");
       handleUpdateItemField(targetId, "hsn", newItem.hsn || "");
       handleUpdateItemField(targetId, "unit", newItem.unit || "PCS");
       handleUpdateItemField(
@@ -1317,6 +1320,14 @@ export default function NewPurchaseFormPage({
   const stockById = new Map(
     (products || []).map((p) => [String(p._id), p.currentStock]),
   );
+
+  const typeById = new Map(
+    (products || []).map((p) => [String(p._id), p.type]),
+  );
+
+  const isServiceLine = (item) =>
+    (item.type || typeById.get(String(item.product ?? item._id))) ===
+    "service";
 
   if (isLoading) {
     return (
@@ -1643,7 +1654,9 @@ export default function NewPurchaseFormPage({
                     <tr className="hover:bg-blue-50/50 transition-colors">
                       <td
                         className={`px-3 py-1.5 text-slate-400 align-top ${
-                          isBatchEnabled ? "" : "border-b border-slate-100"
+                          isBatchEnabled && !isServiceLine(item)
+                            ? ""
+                            : "border-b border-slate-100"
                         }`}
                       >
                         {i + 1}
@@ -1660,8 +1673,11 @@ export default function NewPurchaseFormPage({
                           tax={item.gstAmount}
                           total={item.total}
                           stock={
-                            stockById.get(String(item.product ?? item._id)) ??
-                            item.currentStock
+                            isServiceLine(item)
+                              ? undefined
+                              : (stockById.get(
+                                  String(item.product ?? item._id),
+                                ) ?? item.currentStock)
                           }
                         />
                       </td>
@@ -1830,7 +1846,7 @@ export default function NewPurchaseFormPage({
                     </tr>
 
                     {/* ── Row 2: batch strip (shudhu batch tracking ON hole) ── */}
-                    {isBatchEnabled && (
+                    {isBatchEnabled && !isServiceLine(item) && (
                       <tr>
                         <td></td>
                         <td
@@ -1877,7 +1893,7 @@ export default function NewPurchaseFormPage({
 
                             <div>
                               <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-0.5">
-                                Batch No *
+                                Batch No (auto if blank)
                               </label>
                               <BatchNoField
                                 compact
