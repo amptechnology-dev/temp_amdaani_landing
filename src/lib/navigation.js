@@ -24,6 +24,7 @@ import {
   Ban,
   CalendarClock,
   Layers,
+  Truck,
 } from "lucide-react";
 
 // -----------------------------------------
@@ -117,6 +118,13 @@ export const reportSubItems = [
     title: "Due Collection Report",
     url: "/dashboard/reports/due-collection-report",
     icon: HandCoins,
+  },
+  {
+    key: "loading-sheet",
+    title: "Loading Sheet Report",
+    url: "/dashboard/reports/loading-sheet",
+    icon: Truck,
+    feature: "orders",
   },
   {
     key: "cancelled-sales",
