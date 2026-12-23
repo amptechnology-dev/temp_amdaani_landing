@@ -21,6 +21,7 @@ import {
   MinusCircle,
   Percent,
   ScanBarcode,
+  Layers,
 } from "lucide-react";
 
 import {
@@ -66,6 +67,7 @@ import {
   BATCH_NO_FORMAT_MSG,
 } from "../../utils/batch";
 import { showApiError } from "../../utils/apiError";
+
 
 const UNITS = [
   { name: "Piece", symbol: "pcs" },
@@ -127,6 +129,251 @@ const GST_RATE_OPTIONS = COMMON_GST_RATES.map((r) => ({
 
 const isValidObjectId = (id) => /^[0-9a-fA-F]{24}$/.test(String(id || ""));
 
+const newKey = () => Math.random().toString(36).slice(2);
+const str = (v) => (v === undefined || v === null ? "" : String(v));
+
+const emptyBatchRow = (defaults = {}) => ({
+  _key: newKey(),
+  _id: null,
+  batchNo: "",
+  mfgDate: "",
+  expiryDate: "",
+  quantity: "",
+  purchasePrice: "",
+  purchaseGstRate: "",
+  isPurchaseTaxInclusive: false,
+  sellingPrice: "",
+  gstRate: "",
+  isTaxInclusive: false,
+  discountType: "amount",
+  discountValue: "",
+  mrp: "",
+  isOpening: true,
+  ...defaults,
+});
+
+const batchRowFromApi = (b, p) => {
+  const discountType = b.discountType || "amount";
+  const discount =
+    discountType === "percentage" ? b.discountPercentage : b.discountPrice;
+  return {
+    _key: String(b._id),
+    _id: String(b._id),
+    batchNo: b.batchNo || "",
+    mfgDate: toDateInput(b.mfgDate),
+    expiryDate: toDateInput(b.expiryDate),
+    quantity: str(b.quantity ?? 0),
+    purchasePrice: str(b.purchasePrice || b.purchaseRate || ""),
+    purchaseGstRate: str(b.purchaseGstRate ?? p?.purchaseGstRate),
+    isPurchaseTaxInclusive: Boolean(b.isPurchaseTaxInclusive),
+    sellingPrice: str(b.sellingPrice ?? p?.sellingPrice),
+    gstRate: str(b.gstRate ?? p?.gstRate),
+    isTaxInclusive: Boolean(
+      b.sellingPrice != null ? b.isTaxInclusive : p?.isTaxInclusive,
+    ),
+    discountType,
+    discountValue: str(discount || ""),
+    mrp: Number(b.mrp) > 0 ? str(b.mrp) : "",
+    isOpening: Boolean(b.isOpening),
+  };
+};
+
+function InclToggle({ value, onChange }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onChange(!value)}
+      title={
+        value
+          ? "Tax included — click to exclude"
+          : "Tax excluded — click to include"
+      }
+      className={`h-8 px-2 shrink-0 rounded-md border text-[10px] font-semibold ${
+        value
+          ? "bg-blue-600 border-blue-600 text-white"
+          : "bg-slate-100 border-slate-200 text-slate-600"
+      }`}
+    >
+      {value ? "Incl. GST" : "Excl. GST"}
+    </button>
+  );
+}
+
+function GstSelect({ value, onChange, className }) {
+  const rates = [...COMMON_GST_RATES];
+  if (value !== "" && !rates.includes(Number(value))) rates.push(Number(value));
+  return (
+    <select
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={className}
+    >
+      <option value="">No GST</option>
+      {rates.map((r) => (
+        <option key={r} value={String(r)}>
+          {r}%
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function BatchRowsSection({ rows, onChange, productId, isMrpEnabled, onAdd }) {
+  const update = (key, patch) =>
+    onChange(rows.map((r) => (r._key === key ? { ...r, ...patch } : r)));
+  const remove = (key) => onChange(rows.filter((r) => r._key !== key));
+
+  const fieldCls =
+    "h-8 w-full px-2 text-xs border border-slate-200 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-blue-500";
+  const labelCls =
+    "block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-0.5";
+
+  const numberField = (r, key, label, extra = {}) => (
+    <div>
+      <label className={labelCls}>{label}</label>
+      <input
+        type="number"
+        value={r[key]}
+        onChange={(e) => update(r._key, { [key]: e.target.value })}
+        placeholder="0"
+        className={`${fieldCls} disabled:bg-slate-100`}
+        {...extra}
+      />
+    </div>
+  );
+
+  return (
+    <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 space-y-2">
+      <div className="flex items-center justify-between">
+        <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm">
+          <Layers className="w-3.5 h-3.5 text-blue-600" />
+          Batches
+        </div>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          onClick={onAdd}
+          className="h-7 text-xs gap-1"
+        >
+          <Plus className="w-3 h-3" />
+          Add Batch
+        </Button>
+      </div>
+
+      {rows.map((r, idx) => (
+        <div
+          key={r._key}
+          className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-2"
+        >
+          <div className="flex items-center justify-between">
+            <span className="text-[11px] font-bold text-slate-500">
+              Batch {idx + 1}
+              {r._id && !r.isOpening ? " (from purchase)" : ""}
+            </span>
+            {!r._id && (
+              <button
+                type="button"
+                onClick={() => remove(r._key)}
+                className="text-rose-400"
+                title="Remove batch"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+            <div>
+              <label className={labelCls}>Batch No (auto if blank)</label>
+              <BatchNoField
+                compact
+                value={r.batchNo}
+                productId={productId}
+                onChange={(v) => update(r._key, { batchNo: v })}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Mfg Date</label>
+              <input
+                type="date"
+                value={r.mfgDate}
+                onChange={(e) => update(r._key, { mfgDate: e.target.value })}
+                className={fieldCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Expiry Date</label>
+              <input
+                type="date"
+                value={r.expiryDate}
+                min={r.mfgDate || undefined}
+                onChange={(e) => update(r._key, { expiryDate: e.target.value })}
+                className={fieldCls}
+              />
+            </div>
+            {numberField(r, "quantity", "Qty", {
+              disabled: Boolean(r._id) && !r.isOpening,
+            })}
+          </div>
+
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+            {numberField(r, "purchasePrice", "Purchase Price")}
+            <div>
+              <label className={labelCls}>Purchase GST %</label>
+              <GstSelect
+                value={r.purchaseGstRate}
+                onChange={(v) => update(r._key, { purchaseGstRate: v })}
+                className={fieldCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Purchase Tax</label>
+              <InclToggle
+                value={r.isPurchaseTaxInclusive}
+                onChange={(v) => update(r._key, { isPurchaseTaxInclusive: v })}
+              />
+            </div>
+
+            {numberField(r, "sellingPrice", "Sales Price *")}
+            <div>
+              <label className={labelCls}>Sales GST %</label>
+              <GstSelect
+                value={r.gstRate}
+                onChange={(v) => update(r._key, { gstRate: v })}
+                className={fieldCls}
+              />
+            </div>
+            <div>
+              <label className={labelCls}>Sales Tax</label>
+              <InclToggle
+                value={r.isTaxInclusive}
+                onChange={(v) => update(r._key, { isTaxInclusive: v })}
+              />
+            </div>
+
+            {numberField(r, "discountValue", "Discount")}
+            <div>
+              <label className={labelCls}>Discount Type</label>
+              <select
+                value={r.discountType}
+                onChange={(e) =>
+                  update(r._key, { discountType: e.target.value })
+                }
+                className={fieldCls}
+              >
+                <option value="amount">₹</option>
+                <option value="percentage">%</option>
+              </select>
+            </div>
+            {isMrpEnabled && numberField(r, "mrp", "MRP *")}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 const unwrapDoc = (res) => {
   const raw = res?.data;
   if (raw && typeof raw === "object" && !Array.isArray(raw) && raw.data) {
@@ -175,29 +422,49 @@ function validateOpeningStockValues(stockStr, valueStr, isEdit = false) {
   return errors;
 }
 
-const getValidationSchema = (isMrpEnabled) =>
-  Yup.object().shape({
+const whenNoBatch = (required, optional) => ({
+  is: (batches, type) => type === "service" || !batches?.length,
+  then: () => required,
+  otherwise: () => optional,
+});
+
+const getValidationSchema = (isMrpEnabled) => {
+  const anyNumber = Yup.number().nullable();
+  return Yup.object().shape({
     itemName: Yup.string().trim().required("Item name is required").min(2),
     hsnCode: Yup.string().trim(),
     unit: Yup.string().required("Unit is required"),
-    salesPrice: Yup.number()
-      .required("Sales price is required")
-      .positive("Sales price must be positive"),
+    salesPrice: Yup.number().when(
+      ["batches", "type"],
+      whenNoBatch(
+        Yup.number()
+          .required("Sales price is required")
+          .positive("Sales price must be positive"),
+        anyNumber,
+      ),
+    ),
     purchasePrice: Yup.number()
       .nullable()
       .positive("Purchase price must be positive")
       .typeError("Must be a number"),
     mrp: isMrpEnabled
-      ? Yup.number()
-          .typeError("MRP must be a valid number")
-          .required("MRP is required")
-          .positive("MRP must be positive")
-      : Yup.number().nullable().notRequired(),
+      ? Yup.number().when(
+          ["batches", "type"],
+          whenNoBatch(
+            Yup.number()
+              .typeError("MRP must be a valid number")
+              .required("MRP is required")
+              .positive("MRP must be positive"),
+            anyNumber,
+          ),
+        )
+      : anyNumber,
     discountPrice: Yup.number()
       .nullable()
       .min(0, "Discount cannot be negative")
       .typeError("Must be a number"),
   });
+};
 
 // =========================================================
 // Category inline creator
@@ -1490,10 +1757,7 @@ export default function AddItemFormModal({
         openingStock: "",
         openingStockValue: "",
         barcode: initialBarcode,
-        barcodeGenerated: false,
-        batchNo: "",
-        mfgDate: "",
-        expiryDate: "",
+        batches: [],
       };
     }
 
@@ -1562,24 +1826,26 @@ export default function AddItemFormModal({
       openingStock: fyStock?.stock > 0 ? String(fyStock.stock) : "",
       openingStockValue: fyStock?.value > 0 ? String(fyStock.value) : "",
       barcode: activeItem.barcodes?.[0] || "",
-      barcodeGenerated: false,
-      mfgDate: toDateInput(activeItem.openingBatch?.mfgDate),
-      batchNo: activeItem.openingBatch?.batchNo || "",
-      expiryDate: toDateInput(activeItem.openingBatch?.expiryDate),
+      batches: (activeItem.batches || []).map((b) =>
+        batchRowFromApi(b, activeItem),
+      ),
     };
   }, [activeItem, initialItemName, initialBarcode]);
 
   const handleSubmit = async (values, { resetForm, setSubmitting }) => {
     try {
       const isService = values.type === "service";
-      const allowOpeningStock = !isService && isStockEnabled;
-      const useBatch = isBatchEnabled && !isService;
-      const taxValidationErrors = validateTaxRates({
-        salesTaxOption: selectedTaxOption,
-        salesTaxRate: selectedTaxRate,
-        purchaseTaxOption: selectedPurchaseTaxOption,
-        purchaseTaxRate: selectedPurchaseTaxRate,
-      });
+      const useBatch =
+        isBatchEnabled && !isService && values.batches.length > 0;
+      const allowOpeningStock = !isService && isStockEnabled && !useBatch;
+      const taxValidationErrors = useBatch
+        ? {}
+        : validateTaxRates({
+            salesTaxOption: selectedTaxOption,
+            salesTaxRate: selectedTaxRate,
+            purchaseTaxOption: selectedPurchaseTaxOption,
+            purchaseTaxRate: selectedPurchaseTaxRate,
+          });
 
       if (Object.keys(taxValidationErrors).length > 0) {
         setTaxErrors(taxValidationErrors);
@@ -1587,6 +1853,7 @@ export default function AddItemFormModal({
         setSubmitting(false);
         return;
       }
+
       const salesPrice = Number(values.salesPrice) || 0;
       const inputDiscount = Number(values.discountPrice) || 0;
 
@@ -1635,26 +1902,59 @@ export default function AddItemFormModal({
         return;
       }
 
-      if (
-        useBatch &&
-        values.mfgDate &&
-        values.expiryDate &&
-        values.expiryDate < values.mfgDate
-      ) {
-        toast.error("Expiry date cannot be before manufacture date");
-        setSubmitting(false);
-        return;
+      const batchRows = useBatch ? values.batches : [];
+
+      for (const [i, r] of batchRows.entries()) {
+        let error = "";
+        if (!(Number(r.sellingPrice) > 0)) error = "Sales price is required";
+        else if (isMrpEnabled && !(Number(r.mrp) > 0))
+          error = "MRP is required";
+        else if (r.isTaxInclusive && r.gstRate === "")
+          error = "Select sales GST rate";
+        else if (r.isPurchaseTaxInclusive && r.purchaseGstRate === "")
+          error = "Select purchase GST rate";
+        else if (r.mfgDate && r.expiryDate && r.expiryDate < r.mfgDate)
+          error = "Expiry date cannot be before manufacture date";
+        else if (r.batchNo?.trim() && !isValidBatchNo(r.batchNo))
+          error = BATCH_NO_FORMAT_MSG;
+        else if (Number(r.quantity) < 0) error = "Quantity cannot be negative";
+
+        if (error) {
+          toast.error(`Batch ${i + 1}: ${error}`);
+          setSubmitting(false);
+          return;
+        }
       }
 
-      if (
-        useBatch &&
-        values.batchNo?.trim() &&
-        !isValidBatchNo(values.batchNo)
-      ) {
-        toast.error(BATCH_NO_FORMAT_MSG);
-        setSubmitting(false);
-        return;
-      }
+      const toBatchPayload = (r) => {
+        const price = Number(r.sellingPrice) || 0;
+        const input = Number(r.discountValue) || 0;
+        const isPct = r.discountType === "percentage";
+        return {
+          _id: r._id || undefined,
+          batchNo: r.batchNo?.trim() || "",
+          mfgDate: r.mfgDate || null,
+          expiryDate: r.expiryDate || null,
+          quantity: Number(r.quantity) || 0,
+          purchasePrice: Number(r.purchasePrice) || 0,
+          purchaseGstRate: Number(r.purchaseGstRate) || 0,
+          isPurchaseTaxInclusive: r.isPurchaseTaxInclusive,
+          sellingPrice: price,
+          gstRate: Number(r.gstRate) || 0,
+          isTaxInclusive: r.isTaxInclusive,
+          discountType: r.discountType,
+          discountPrice: isPct
+            ? Number(((price * input) / 100).toFixed(2))
+            : input,
+          discountPercentage: isPct
+            ? input
+            : price > 0
+              ? Number(((input / price) * 100).toFixed(4))
+              : 0,
+          mrp: Number(r.mrp) || 0,
+        };
+      };
+      const batchPayload = batchRows.map(toBatchPayload);
 
       const payload = {
         name: values.itemName,
@@ -1668,13 +1968,11 @@ export default function AddItemFormModal({
         ...(isMrpEnabled && Number(values.mrp) > 0
           ? { mrp: Number(values.mrp) }
           : {}),
-
         gstRate: selectedTaxRate?.rate ? Number(selectedTaxRate.rate) : 0,
         isTaxInclusive: selectedTaxOption?.id === "with_tax",
         discountPrice: discountValue,
         discountType: values.discountType,
         discountPercentage,
-
         purchaseGstRate: selectedPurchaseTaxRate?.rate
           ? Number(selectedPurchaseTaxRate.rate)
           : 0,
@@ -1682,20 +1980,28 @@ export default function AddItemFormModal({
         purchaseDiscount: purchaseDiscountValue,
         purchaseDiscountType: values.purchaseDiscountType,
         purchaseDiscountPercentage,
-        ...(isBarcodeEnabled
-          ? {
-              barcode: values.barcode?.trim() || "",
-              barcodeGenerated: Boolean(values.barcodeGenerated),
-            }
-          : {}),
-        ...(useBatch
-          ? {
-              batchNo: values.batchNo?.trim() || "",
-              mfgDate: values.mfgDate || null,
-              expiryDate: values.expiryDate || null,
-            }
-          : {}),
+        ...(isBarcodeEnabled ? { barcode: values.barcode?.trim() || "" } : {}),
       };
+
+      if (useBatch) {
+        // product-er default price = shesh batch-er price
+        const last = batchPayload[batchPayload.length - 1];
+        Object.assign(payload, {
+          batches: batchPayload,
+          sellingPrice: last.sellingPrice,
+          costPrice: last.purchasePrice,
+          gstRate: last.gstRate,
+          isTaxInclusive: last.isTaxInclusive,
+          purchaseGstRate: last.purchaseGstRate,
+          isPurchaseTaxInclusive: last.isPurchaseTaxInclusive,
+          discountType: last.discountType,
+          discountPrice: last.discountPrice,
+          discountPercentage: last.discountPercentage,
+          purchaseDiscount: 0,
+          purchaseDiscountPercentage: 0,
+          ...(last.mrp > 0 ? { mrp: last.mrp } : {}),
+        });
+      }
 
       const hasOpeningStock =
         values.openingStock !== "" && values.openingStock != null;
@@ -1793,6 +2099,19 @@ export default function AddItemFormModal({
               }
               if (finalPurchasePrice < 0) finalPurchasePrice = 0;
 
+              const useBatch =
+                isBatchEnabled &&
+                values.type !== "service" &&
+                values.batches.length > 0;
+              const addBatch = () =>
+                setFieldValue("batches", [
+                  ...values.batches,
+                  emptyBatchRow({
+                    gstRate: str(selectedTaxRate?.rate),
+                    purchaseGstRate: str(selectedPurchaseTaxRate?.rate),
+                  }),
+                ]);
+
               return (
                 <Form className="space-y-2">
                   {/* ---- Product / Service toggle ---- */}
@@ -1881,127 +2200,67 @@ export default function AddItemFormModal({
                     />
                   </div>
 
-                  {isBatchEnabled &&
-                    (isBarcodeEnabled || values.type !== "service") && (
-                      <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 space-y-2">
-                        <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm">
-                          <ScanBarcode className="w-3.5 h-3.5 text-blue-600" />
-                          {values.type === "service"
-                            ? "Barcode"
-                            : isBarcodeEnabled
-                              ? "Barcode, Batch & Expiry"
-                              : "Batch & Expiry (optional)"}
-                        </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
-                          {isBarcodeEnabled && (
-                            <div>
-                              <Label>Barcode</Label>
-                              <BarcodeField
-                                value={values.barcode}
-                                productName={values.itemName}
-                                onChange={(v, generated) => {
-                                  setFieldValue("barcode", v);
-                                  setFieldValue(
-                                    "barcodeGenerated",
-                                    Boolean(generated),
-                                  );
-                                  if (generated && !values.batchNo) {
-                                    setFieldValue("batchNo", v);
-                                  }
-                                }}
+                  {isBarcodeEnabled && (
+                    <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 space-y-2">
+                      <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm">
+                        <ScanBarcode className="w-3.5 h-3.5 text-blue-600" />
+                        Barcode
+                      </div>
+                      <div className="sm:w-1/2">
+                        <BarcodeField
+                          value={values.barcode}
+                          productName={values.itemName}
+                          onChange={(v) => setFieldValue("barcode", v)}
+                        />
+                      </div>
+                    </div>
+                  )}
+
+                  {!useBatch && (
+                    <>
+                      {/* ---- Price — Purchase row, then Sales row (stacked) ---- */}
+                      <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm pt-0.5">
+                        <IndianRupee className="w-3.5 h-3.5 text-blue-600" />
+                        Price
+                      </div>
+                      <Separator className="!my-0.5" />
+
+                      {/* ===== PURCHASE row ===== */}
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold tracking-wide text-slate-400 uppercase">
+                          Purchase
+                        </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <div>
+                            <Label>Purchase Price (optional)</Label>
+                            <div className="flex gap-2 mt-0.5">
+                              <Input
+                                name="purchasePrice"
+                                value={values.purchasePrice}
+                                onChange={handleChange}
+                                placeholder="Enter purchase price"
+                                type="number"
+                                className="flex-1 h-9"
+                              />
+                              <TaxOptionSection
+                                value={selectedPurchaseTaxOption}
+                                onChange={setSelectedPurchaseTaxOption}
                               />
                             </div>
-                          )}
-                          {values.type !== "service" && (
-                            <>
-                              <div>
-                                <Label>Batch No</Label>
-                                <div className="mt-0.5">
-                                  <BatchNoField
-                                    value={values.batchNo}
-                                    productId={activeItem?._id}
-                                    onChange={(v) =>
-                                      setFieldValue("batchNo", v)
-                                    }
-                                  />
-                                </div>
-                              </div>
-                              <div>
-                                <Label>Manufacture Date</Label>
-                                <Input
-                                  type="date"
-                                  name="mfgDate"
-                                  value={values.mfgDate}
-                                  onChange={handleChange}
-                                  className="mt-0.5 h-9"
-                                />
-                              </div>
-                              <div>
-                                <Label>Expiry Date</Label>
-                                <Input
-                                  type="date"
-                                  name="expiryDate"
-                                  value={values.expiryDate}
-                                  min={values.mfgDate || undefined}
-                                  onChange={handleChange}
-                                  className="mt-0.5 h-9"
-                                />
-                              </div>
-                            </>
-                          )}
-                        </div>
-                        {values.type !== "service" && (
-                          <p className="text-[11px] text-slate-400">
-                            Leave blank to auto-generate a batch number when
-                            stock is added.
-                          </p>
-                        )}
-                      </div>
-                    )}
+                            {touched.purchasePrice && errors.purchasePrice && (
+                              <p className="text-xs text-red-500 mt-1">
+                                {errors.purchasePrice}
+                              </p>
+                            )}
+                          </div>
 
-                  {/* ---- Price — Purchase row, then Sales row (stacked) ---- */}
-                  <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm pt-0.5">
-                    <IndianRupee className="w-3.5 h-3.5 text-blue-600" />
-                    Price
-                  </div>
-                  <Separator className="!my-0.5" />
-
-                  {/* ===== PURCHASE row ===== */}
-                  <div className="space-y-1.5">
-                    <p className="text-[11px] font-bold tracking-wide text-slate-400 uppercase">
-                      Purchase
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <div>
-                        <Label>Purchase Price (optional)</Label>
-                        <div className="flex gap-2 mt-0.5">
-                          <Input
-                            name="purchasePrice"
-                            value={values.purchasePrice}
-                            onChange={handleChange}
-                            placeholder="Enter purchase price"
-                            type="number"
-                            className="flex-1 h-9"
+                          <TaxRateSection
+                            value={selectedPurchaseTaxRate}
+                            onChange={setSelectedPurchaseTaxRate}
+                            error={taxErrors.purchaseTaxRate}
                           />
-                          <TaxOptionSection
-                            value={selectedPurchaseTaxOption}
-                            onChange={setSelectedPurchaseTaxOption}
-                          />
-                        </div>
-                        {touched.purchasePrice && errors.purchasePrice && (
-                          <p className="text-xs text-red-500 mt-1">
-                            {errors.purchasePrice}
-                          </p>
-                        )}
-                      </div>
 
-                      <TaxRateSection
-                        value={selectedPurchaseTaxRate}
-                        onChange={setSelectedPurchaseTaxRate}
-                        error={taxErrors.purchaseTaxRate}
-                      />
-
-                      {/* <div>
+                          {/* <div>
                         <Label>Discount</Label>
                         <div className="flex gap-2 mt-0.5">
                           <Input
@@ -2062,139 +2321,167 @@ export default function AddItemFormModal({
                           </button>
                         </div>
                       </div> */}
-                    </div>
-
-                    {values.purchasePrice && values.purchaseDiscountPrice ? (
-                      <p className="text-xs text-slate-500 font-medium">
-                        After Discount: ₹{finalPurchasePrice.toFixed(2)}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <Separator className="!my-1" />
-
-                  {/* ===== SALES row ===== */}
-                  <div className="space-y-1.5">
-                    <p className="text-[11px] font-bold tracking-wide text-slate-400 uppercase">
-                      Sales
-                    </p>
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                      <div>
-                        <Label>Sales Price *</Label>
-                        <div className="flex gap-2 mt-0.5">
-                          <Input
-                            name="salesPrice"
-                            value={values.salesPrice}
-                            onChange={handleChange}
-                            placeholder="Enter sales price"
-                            type="number"
-                            className="flex-1 h-9"
-                          />
-                          <TaxOptionSection
-                            value={selectedTaxOption}
-                            onChange={setSelectedTaxOption}
-                          />
                         </div>
-                        {touched.salesPrice && errors.salesPrice && (
-                          <p className="text-xs text-red-500 mt-1">
-                            {errors.salesPrice}
+
+                        {values.purchasePrice &&
+                        values.purchaseDiscountPrice ? (
+                          <p className="text-xs text-slate-500 font-medium">
+                            After Discount: ₹{finalPurchasePrice.toFixed(2)}
                           </p>
-                        )}
+                        ) : null}
                       </div>
 
-                      <TaxRateSection
-                        value={selectedTaxRate}
-                        onChange={setSelectedTaxRate}
-                        error={taxErrors.salesTaxRate}
-                      />
+                      <Separator className="!my-1" />
 
-                      <div>
-                        <Label>Discount</Label>
-                        <div className="flex gap-2 mt-0.5">
-                          <Input
-                            name="discountPrice"
-                            value={values.discountPrice}
-                            onChange={handleChange}
-                            placeholder="0"
-                            type="number"
-                            className="flex-1 h-9"
-                          />
-                          <button
-                            type="button"
-                            onClick={() => {
-                              const newType =
-                                values.discountType === "amount"
-                                  ? "percentage"
-                                  : "amount";
-                              const currentInput =
-                                Number(values.discountPrice) || 0;
-                              let converted = currentInput;
-                              if (
-                                newType === "percentage" &&
-                                values.discountType === "amount"
-                              ) {
-                                converted =
-                                  salesPriceNum > 0
-                                    ? parseFloat(
-                                        (
-                                          (currentInput / salesPriceNum) *
-                                          100
-                                        ).toFixed(2),
-                                      )
-                                    : 0;
-                              } else if (
-                                newType === "amount" &&
-                                values.discountType === "percentage"
-                              ) {
-                                converted = parseFloat(
-                                  (
-                                    (salesPriceNum * currentInput) /
-                                    100
-                                  ).toFixed(2),
-                                );
-                              }
-                              setFieldValue("discountType", newType);
-                              setFieldValue(
-                                "discountPrice",
-                                converted > 0 ? String(converted) : "",
-                              );
-                            }}
-                            className="flex items-center justify-center w-11 h-11 rounded-full text-lg font-bold border shrink-0 bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200 transition-colors"
-                          >
-                            {values.discountType === "percentage" ? "%" : "₹"}
-                          </button>
-                        </div>
-                      </div>
-                    </div>
-
-                    {values.salesPrice && values.discountPrice ? (
-                      <p className="text-xs text-slate-500 font-medium">
-                        After Discount: ₹{finalPrice.toFixed(2)}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  {isMrpEnabled && (
-                    <div className="sm:w-1/3">
-                      <Label>MRP *</Label>
-                      <Input
-                        name="mrp"
-                        value={values.mrp}
-                        onChange={handleChange}
-                        placeholder="Enter MRP"
-                        type="number"
-                        className="mt-0.5 h-9"
-                      />
-                      {touched.mrp && errors.mrp && (
-                        <p className="text-xs text-red-500 mt-1">
-                          {errors.mrp}
+                      {/* ===== SALES row ===== */}
+                      <div className="space-y-1.5">
+                        <p className="text-[11px] font-bold tracking-wide text-slate-400 uppercase">
+                          Sales
                         </p>
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <div>
+                            <Label>Sales Price *</Label>
+                            <div className="flex gap-2 mt-0.5">
+                              <Input
+                                name="salesPrice"
+                                value={values.salesPrice}
+                                onChange={handleChange}
+                                placeholder="Enter sales price"
+                                type="number"
+                                className="flex-1 h-9"
+                              />
+                              <TaxOptionSection
+                                value={selectedTaxOption}
+                                onChange={setSelectedTaxOption}
+                              />
+                            </div>
+                            {touched.salesPrice && errors.salesPrice && (
+                              <p className="text-xs text-red-500 mt-1">
+                                {errors.salesPrice}
+                              </p>
+                            )}
+                          </div>
+
+                          <TaxRateSection
+                            value={selectedTaxRate}
+                            onChange={setSelectedTaxRate}
+                            error={taxErrors.salesTaxRate}
+                          />
+
+                          <div>
+                            <Label>Discount</Label>
+                            <div className="flex gap-2 mt-0.5">
+                              <Input
+                                name="discountPrice"
+                                value={values.discountPrice}
+                                onChange={handleChange}
+                                placeholder="0"
+                                type="number"
+                                className="flex-1 h-9"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const newType =
+                                    values.discountType === "amount"
+                                      ? "percentage"
+                                      : "amount";
+                                  const currentInput =
+                                    Number(values.discountPrice) || 0;
+                                  let converted = currentInput;
+                                  if (
+                                    newType === "percentage" &&
+                                    values.discountType === "amount"
+                                  ) {
+                                    converted =
+                                      salesPriceNum > 0
+                                        ? parseFloat(
+                                            (
+                                              (currentInput / salesPriceNum) *
+                                              100
+                                            ).toFixed(2),
+                                          )
+                                        : 0;
+                                  } else if (
+                                    newType === "amount" &&
+                                    values.discountType === "percentage"
+                                  ) {
+                                    converted = parseFloat(
+                                      (
+                                        (salesPriceNum * currentInput) /
+                                        100
+                                      ).toFixed(2),
+                                    );
+                                  }
+                                  setFieldValue("discountType", newType);
+                                  setFieldValue(
+                                    "discountPrice",
+                                    converted > 0 ? String(converted) : "",
+                                  );
+                                }}
+                                className="flex items-center justify-center w-11 h-11 rounded-full text-lg font-bold border shrink-0 bg-slate-100 text-slate-700 border-slate-200 hover:bg-slate-200 transition-colors"
+                              >
+                                {values.discountType === "percentage"
+                                  ? "%"
+                                  : "₹"}
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+
+                        {values.salesPrice && values.discountPrice ? (
+                          <p className="text-xs text-slate-500 font-medium">
+                            After Discount: ₹{finalPrice.toFixed(2)}
+                          </p>
+                        ) : null}
+                      </div>
+
+                      {isMrpEnabled && (
+                        <div className="sm:w-1/3">
+                          <Label>MRP *</Label>
+                          <Input
+                            name="mrp"
+                            value={values.mrp}
+                            onChange={handleChange}
+                            placeholder="Enter MRP"
+                            type="number"
+                            className="mt-0.5 h-9"
+                          />
+                          {touched.mrp && errors.mrp && (
+                            <p className="text-xs text-red-500 mt-1">
+                              {errors.mrp}
+                            </p>
+                          )}
+                        </div>
                       )}
-                    </div>
+                    </>
+                  )}
+
+                  {useBatch && (
+                    <BatchRowsSection
+                      rows={values.batches}
+                      onChange={(rows) => setFieldValue("batches", rows)}
+                      onAdd={addBatch}
+                      productId={activeItem?._id}
+                      isMrpEnabled={isMrpEnabled}
+                    />
+                  )}
+
+                  {isBatchEnabled && values.type !== "service" && !useBatch && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={addBatch}
+                      className="gap-1"
+                    >
+                      <Layers className="w-3.5 h-3.5" />
+                      Add Batch
+                    </Button>
                   )}
 
                   {/* ---- Opening Stock — collapsible ---- */}
-                  {values.type !== "service" && isStockEnabled && (
+                  {values.type !== "service" && isStockEnabled && !useBatch && (
                     <div className="pt-0">
                       <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm mb-0.5">
                         <Warehouse className="w-3.5 h-3.5 text-blue-600" />

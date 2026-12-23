@@ -80,13 +80,6 @@ export const reportSubItems = [
     requiresBatch: true,
   },
   {
-    title: "Batch Wise Stock Report",
-    url: "/dashboard/reports/batch-stock",
-    icon: Layers,
-    key: "batchStock",
-    requiresBatch: true,
-  },
-  {
     title: "Profit & Loss Report",
     url: "/dashboard/reports/profit-loss",
     icon: PieChart,
@@ -125,22 +118,7 @@ export const reportSubItems = [
     url: "/dashboard/reports/loading-sheet",
     icon: Truck,
     feature: "orders",
-  },
-  {
-    key: "cancelled-sales",
-    title: "Cancelled Sales Report",
-    url: "/dashboard/reports/cancelled-sales",
-    icon: Ban,
-  },
-  {
-    key: "cancelled-purchase",
-    title: "Cancelled Purchase Report",
-    url: "/dashboard/reports/cancelled-purchase",
-    icon: Ban,
-    requiresPurchaseOrder: true,
-    feature: "purchaseManagement",
-    hideForStaff: true,
-  },
+  }
 ];
 
 // -----------------------------------------

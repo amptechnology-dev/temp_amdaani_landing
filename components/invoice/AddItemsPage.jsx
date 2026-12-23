@@ -5,6 +5,7 @@ import { Search, Plus, Minus, ArrowLeft, Check, ShoppingCart } from "lucide-reac
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import AddItemFormModal from "./AddItemFormModal";
+import { useAuth } from "../../context/AuthContext";
 
 export default function AddItemsPage({
   products,
@@ -15,6 +16,7 @@ export default function AddItemsPage({
   onConfirm,
   onProductCreated,
 }) {
+  const { isStockEnabled } = useAuth();
   const [search, setSearch] = useState("");
   const [showAddItemModal, setShowAddItemModal] = useState(false);
 
@@ -82,7 +84,7 @@ export default function AddItemsPage({
             const inCart = qty > 0;
             const stock = getStock(product);
             const isService = product.type === "service";
-            const outOfStock = !isService && stock <= 0;
+            const outOfStock = isStockEnabled && !isService && stock <= 0;
             const price = Number(product.sellingPrice ?? 0);
             const discountPrice = Number(product.discountPrice ?? 0);
             const finalPrice =
@@ -127,7 +129,7 @@ export default function AddItemsPage({
                         </span>
                       )}
 
-                      {!isService && (
+                      {!isService && isStockEnabled && (
                         <span
                           className={`text-[11px] font-medium px-2.5 py-1 rounded-full border ${
                             outOfStock
@@ -180,7 +182,7 @@ export default function AddItemsPage({
                         variant="ghost"
                         className="w-8 h-8 rounded-full bg-blue-600 hover:bg-blue-700"
                         onClick={() => onAdd(product)}
-                        disabled={!isService && qty >= stock && stock > 0}
+                        disabled={isStockEnabled && !isService && qty >= stock}
                       >
                         <Plus className="w-4 h-4 text-white" />
                       </Button>

@@ -12,6 +12,9 @@ import PurchaseListPage from "./PurchaseListPage";
 import NewPurchaseFormPage from "./NewPurchaseFormPage";
 import AddPurchaseItemsPage from "./AddPurchaseItemsPage";
 
+const toNum = (v) =>
+  v === "" || v === null || v === undefined ? null : Number(v);
+
 function determineGstType(storeGst, vendorGst, storeState, vendorState) {
   const extractStateCode = (gst) => gst?.substring(0, 2);
   let isIgst = false;
@@ -355,6 +358,11 @@ export default function PurchaseFlow() {
           expiryDate: toDateInput(item.expiryDate),
           barcode: item.barcode || "",
           barcodeAsBatch: Boolean(item.barcodeAsBatch),
+          saleSellingPrice: item.saleSellingPrice ?? null,
+          saleGstRate: item.saleGstRate ?? null,
+          saleIsTaxInclusive: item.saleIsTaxInclusive ?? null,
+          saleDiscountType: item.saleDiscountType ?? null,
+          saleDiscountValue: item.saleDiscountValue ?? null,
         };
       });
 
@@ -391,7 +399,7 @@ export default function PurchaseFlow() {
 
   const handleBackToList = () => setStep("list");
 
-  const addToCart = (product, batch = null) => {
+  const addToCart = (product) => {
     setCartItems((prev) => {
       const pid = String(product._id);
       const same = prev.filter((p) => String(p.product ?? p._id) === pid);
@@ -425,10 +433,9 @@ export default function PurchaseFlow() {
           hsn: product.hsn || "",
           mrp: Number(product.mrp || 0),
           qty: 1,
-          batchNo: batch?.batchNo || "",
-          barcodeAsBatch: false,
-          mfgDate: toDateInput(batch?.mfgDate),
-          expiryDate: toDateInput(batch?.expiryDate),
+          batchNo: "", // blank thakbe, user type korbe / existing batch pick korbe / auto generate hobe
+          mfgDate: "",
+          expiryDate: "",
           barcode: product.barcodes?.[0] || "",
         },
       ];
@@ -436,19 +443,8 @@ export default function PurchaseFlow() {
     hasUserEditedPaid.current = false;
   };
 
-  // ✅ NEW: batch tracking ON হলে product-এর existing batch এনে prefill করে
-  const addToCartSmart = async (product, forcedBatch) => {
-    if (!isBatchEnabled || product.type === "service") return addToCart(product);
-    if (forcedBatch) return addToCart(product, forcedBatch);
-
-    let batch = null;
-    try {
-      const res = await api.get(`/batch/product/${product._id}/suggested`);
-      batch = res?.data || null;
-    } catch {
-      /* batch না পেলে blank line-ই হবে */
-    }
-    addToCart(product, batch);
+  const addToCartSmart = async (product) => {
+    addToCart(product);
   };
 
   // ✅ NEW: same product, another batch → clone the line with blank batch fields
@@ -546,9 +542,7 @@ export default function PurchaseFlow() {
 
         const mfg = normalizeDate(it.mfgDate);
         const exp = normalizeDate(it.expiryDate);
-        const bn =
-          (it.batchNo || "").trim() ||
-          (it.barcodeAsBatch ? (it.barcode || "").trim() : "");
+        const bn = (it.batchNo || "").trim();
         if (bn && !isValidBatchNo(bn)) {
           toast.error(
             `${it.name}: batch number must contain at least one letter or digit`,
@@ -619,10 +613,18 @@ export default function PurchaseFlow() {
             gstAmount: Number(item.gstAmount.toFixed(2)),
             total: Number(item.total.toFixed(2)),
             batchNo: (item.batchNo || "").trim(),
-            barcodeAsBatch: Boolean(item.barcodeAsBatch),
             mfgDate: normalizeDate(item.mfgDate),
             expiryDate: normalizeDate(item.expiryDate),
             barcode: (item.barcode || "").trim(),
+            ...(isBatchEnabled && !item.isExistingBatch
+              ? {
+                  saleSellingPrice: toNum(item.saleSellingPrice),
+                  saleGstRate: toNum(item.saleGstRate),
+                  saleIsTaxInclusive: item.saleIsTaxInclusive ?? null,
+                  saleDiscountType: item.saleDiscountType || "amount",
+                  saleDiscountValue: toNum(item.saleDiscountValue),
+                }
+              : {}),
           };
         }),
         subTotal: Number(invoiceCalculations.subtotal.toFixed(2)),

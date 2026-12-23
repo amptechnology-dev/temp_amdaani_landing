@@ -6,8 +6,7 @@ import { toast } from "sonner";
 import api from "../../utils/api";
 import { generateInvoiceHTML } from "../../utils/invoiceTemplate";
 import { useAuth } from "../../context/AuthContext";
-import { daysUntil, normalizeDate } from "../../utils/batch";
-
+import { daysUntil, normalizeDate, batchSaleFields } from "../../utils/batch";
 import InvoiceListPage from "./InvoiceList";
 import NewInvoiceFormPage from "./NewInvoiceFormPage";
 import AddItemsPage from "./AddItemsPage";
@@ -95,7 +94,7 @@ function determineGstType(storeGst, customerGst, storeState, customerState) {
 // MAIN — orchestrates step navigation: list -> form -> items -> back to form
 // -------------------------------
 export default function SalesFlow() {
-  const { isMrpEnabled, storeSettings } = useAuth();
+  const { isMrpEnabled, storeSettings, isStockEnabled } = useAuth();
   const isBatchEnabled =
     Boolean(storeSettings?.batchTracking) ||
     Boolean(storeSettings?.batchNumberTracking);
@@ -733,12 +732,18 @@ export default function SalesFlow() {
           product: pid,
           name: product.name,
           type: product.type || "product",
-          sellingPrice: Number(product.sellingPrice || 0),
+          sellingPrice:
+            batch?.sellingPrice != null
+              ? Number(batch.sellingPrice)
+              : Number(product.sellingPrice || 0),
           gstRate: Number(product.gstRate || 0),
-          isTaxInclusive: Boolean(product.isTaxInclusive),
+          isTaxInclusive:
+            batch?.sellingPrice != null
+              ? Boolean(batch.isTaxInclusive)
+              : Boolean(product.isTaxInclusive),
           unit: product.unit || "PCS",
           hsn: product.hsn || "",
-          mrp: Number(product.mrp || 0),
+          mrp: Number((Number(batch?.mrp) > 0 ? batch.mrp : product.mrp) || 0),
           discount: productDiscountValue,
           discountType: productDiscountType,
           qty: 1,
@@ -747,6 +752,7 @@ export default function SalesFlow() {
           mfgDate: batch?.mfgDate || null,
           expiryDate: batch?.expiryDate || null,
           batchQty: batch ? Number(batch.quantity) : null,
+          ...batchSaleFields(batch),
         },
       ];
     });
@@ -759,10 +765,13 @@ export default function SalesFlow() {
       return addToCart(product, forcedBatch || null);
     let batch = null;
     try {
-      const res = await api.get(`/batch/product/${product._id}`);
+      const res = await api.get(`/batch/product/${product._id}`, {
+        params: isStockEnabled ? {} : { all: "true" },
+      });
       const batches = res?.data || [];
       if (batches.length) {
-        batch = batches.find((b) => !b.isExpired) || null;
+        const live = batches.filter((b) => !b.isExpired);
+        batch = live.find((b) => b.quantity > 0) || live[0] || null;
         if (!batch) {
           toast.error(`${product.name}: all batches are expired`);
           return;
@@ -832,9 +841,11 @@ export default function SalesFlow() {
         toast.error(`${expired.name}: batch ${expired.batchNo} has expired`);
         return null;
       }
-      const over = invoiceCalculations.computedItems.find(
-        (i) => i.batch && i.batchQty != null && i.qty > i.batchQty,
-      );
+      const over =
+        isStockEnabled &&
+        invoiceCalculations.computedItems.find(
+          (i) => i.batch && i.batchQty != null && i.qty > i.batchQty,
+        );
       if (over) {
         toast.error(
           `${over.name}: only ${over.batchQty} available in batch ${over.batchNo}`,

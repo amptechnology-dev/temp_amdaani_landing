@@ -29,7 +29,7 @@ import {
   MessageSquareText,
   ChevronRight,
   Check,
-  Truck
+  Truck,
 } from "lucide-react";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,7 @@ import { useAuth } from "../../context/AuthContext";
 import api from "../../utils/api";
 import { BarcodeScanInput, ExpiryBadge } from "../batch/BatchWidgets";
 import { formatDate } from "../../utils/batch";
+import { batchSaleFields, productSaleFields } from "../../utils/batch";
 import useBarcodeScanner from "../../src/hooks/useBarcodeScanner";
 
 import InvoiceSummary from "./InvoiceSummary";
@@ -113,6 +114,8 @@ const formatQty = (n) =>
     .replace(/\.?0+$/, "");
 
 function StockBadge({ stock }) {
+  const { isStockEnabled } = useAuth();
+  if (!isStockEnabled) return null;
   if (stock === undefined || stock === null || isNaN(Number(stock)))
     return null;
   const n = Number(stock);
@@ -150,7 +153,8 @@ function PurchaseRateInfo({ product }) {
 }
 
 function ReservedStockInfo({ info, cartQty, sourceOrderId, showWarning }) {
-  if (!info) return null;
+  const { isStockEnabled } = useAuth();
+  if (!info || !isStockEnabled) return null;
 
   // je order theke invoice banacchi, seta reserved e dhorbo na
   const orders = info.orders.filter(
@@ -992,9 +996,11 @@ function CustomerStateSelect({ value, onChange }) {
   );
 }
 
-const batchLabel = (b) =>
-  `${b.batchNo} · Qty ${b.quantity}` +
-  ` · MRP ${Number(b.mrp) > 0 ? `₹${Number(b.mrp).toFixed(2)}` : "-"}` +
+const batchLabel = (b, showQty) =>
+  `${b.batchNo}${showQty ? ` · Qty ${b.quantity}` : ""}` +
+  (b.sellingPrice != null
+    ? ` · Price ₹${Number(b.sellingPrice).toFixed(2)}`
+    : "") +
   (b.expiryDate ? ` · Exp ${formatDate(b.expiryDate)}` : "") +
   (b.isExpired ? " (expired)" : "");
 
@@ -1005,6 +1011,7 @@ function InvoiceBatchSelect({
   autoSelect,
   onChange,
 }) {
+  const { isStockEnabled } = useAuth(); // component-er shurute
   const [batches, setBatches] = useState(null); // null = loading
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -1013,13 +1020,15 @@ function InvoiceBatchSelect({
     let alive = true;
     setBatches(null);
     api
-      .get(`/batch/product/${productId}`)
+      .get(`/batch/product/${productId}`, {
+        params: isStockEnabled ? {} : { all: "true" },
+      })
       .then((res) => alive && setBatches(res?.data || []))
       .catch(() => alive && setBatches([]));
     return () => {
       alive = false;
     };
-  }, [productId]);
+  }, [productId, isStockEnabled]);
 
   // ekta-i batch thakle nije theke select hobe
   useEffect(() => {
@@ -1039,7 +1048,7 @@ function InvoiceBatchSelect({
   if (batches.length === 1 && batches[0]._id === value)
     return (
       <span className="text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-md px-2 py-1">
-        {batchLabel(batches[0])}
+        {batchLabel(batches[0], isStockEnabled)}
       </span>
     );
 
@@ -1058,7 +1067,7 @@ function InvoiceBatchSelect({
       )}
       {batches.map((b) => (
         <option key={b._id} value={b._id} disabled={b.isExpired}>
-          {batchLabel(b)}
+          {batchLabel(b, isStockEnabled)}
         </option>
       ))}
     </select>
@@ -1120,7 +1129,7 @@ export default function NewInvoiceFormPage({
   handleSaveAndContinue,
   sourceOrderId,
 }) {
-  const { storeSettings } = useAuth();
+  const { storeSettings, isStockEnabled } = useAuth();
   const isBarcodeEnabled = Boolean(storeSettings?.batchTracking);
   const isBatchEnabled =
     isBarcodeEnabled || Boolean(storeSettings?.batchNumberTracking);
@@ -1411,6 +1420,16 @@ export default function NewInvoiceFormPage({
     handleUpdateItemField(lineId, "mfgDate", b?.mfgDate || null);
     handleUpdateItemField(lineId, "expiryDate", b?.expiryDate || null);
     handleUpdateItemField(lineId, "batchQty", b ? Number(b.quantity) : null);
+    const product = productById.get(
+      String(cartItems.find((c) => c._id === lineId)?.product ?? lineId),
+    );
+    const fields = {
+      ...(product ? productSaleFields(product) : {}),
+      ...batchSaleFields(b),
+    };
+    Object.entries(fields).forEach(([k, v]) =>
+      handleUpdateItemField(lineId, k, v),
+    );
   };
 
   const handleAddRow = (product) => {
@@ -1950,7 +1969,8 @@ export default function NewInvoiceFormPage({
                               onChange={(b) => applyBatchToLine(item._id, b)}
                             />
                             <ExpiryBadge expiryDate={item.expiryDate} />
-                            {item.batchQty != null &&
+                            {isStockEnabled &&
+                              item.batchQty != null &&
                               item.qty > item.batchQty && (
                                 <span className="text-[11px] font-medium text-red-500">
                                   Only {item.batchQty} in this batch

@@ -44,9 +44,10 @@ import {
   BarcodeScanInput,
   BatchNoField,
   ExpiryBadge,
+  ExistingBatchPicker,
 } from "../batch/BatchWidgets";
 import useBarcodeScanner from "../../src/hooks/useBarcodeScanner";
-
+import { useAuth } from "../../context/AuthContext";
 import PurchaseSummary from "./PurchaseSummary";
 import AddItemFormModal from "../../components/invoice/AddItemFormModal";
 import api from "../../utils/api";
@@ -120,6 +121,8 @@ const formatQty = (n) =>
     .replace(/\.?0+$/, "");
 
 function StockBadge({ stock }) {
+  const { isStockEnabled } = useAuth();
+  if (!isStockEnabled) return null;
   if (stock === undefined || stock === null || isNaN(Number(stock)))
     return null;
   const n = Number(stock);
@@ -627,8 +630,8 @@ function CustomerRequiredModal({ open, onClose }) {
           Vendor Required
         </h3>
         <p className="text-sm text-slate-500 mb-4 leading-relaxed">
-          Please select a vendor, or enter a name or mobile number, before making
-          a partial payment.
+          Please select a vendor, or enter a name or mobile number, before
+          making a partial payment.
         </p>
         <Button
           onClick={onClose}
@@ -857,6 +860,51 @@ function InlineProductCombobox({ products, onSelect, onCreateNew, onRefresh }) {
   );
 }
 
+function NewBatchSaleFields({ item, product, onChange }) {
+  const cls =
+    "h-8 px-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500";
+  const label =
+    "block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-0.5";
+  const incl = item.saleIsTaxInclusive ?? Boolean(product?.isTaxInclusive);
+
+  const num = (key, title, placeholder) => (
+    <div>
+      <label className={label}>{title}</label>
+      <input
+        type="number"
+        min="0"
+        value={item[key] ?? ""}
+        placeholder={String(placeholder ?? 0)}
+        onChange={(e) => onChange(key, e.target.value)}
+        className={`${cls} w-24`}
+      />
+    </div>
+  );
+
+  return (
+    <div className="w-full flex flex-wrap items-end gap-3 border-t border-dashed border-indigo-200 pt-2">
+      {num("saleSellingPrice", "Selling Price", product?.sellingPrice)}
+      <button
+        type="button"
+        onClick={() => onChange("saleIsTaxInclusive", !incl)}
+        className={cls}
+      >
+        {incl ? "Incl. GST" : "Excl. GST"}
+      </button>
+      {num("saleGstRate", "Sale GST %", product?.gstRate)}
+      {num("saleDiscountValue", "Sale Discount", 0)}
+      <select
+        value={item.saleDiscountType || "amount"}
+        onChange={(e) => onChange("saleDiscountType", e.target.value)}
+        className={cls}
+      >
+        <option value="amount">₹</option>
+        <option value="percentage">%</option>
+      </select>
+    </div>
+  );
+}
+
 const emptyVendorForm = {
   name: "",
   mobile: "",
@@ -959,7 +1007,7 @@ export default function NewPurchaseFormPage({
             ? prev
             : [data.product, ...prev],
         );
-        addToCart(data.product, data.suggestedBatch || undefined);
+        addToCart(data.product);
         return;
       }
       // unknown barcode → create a new product with this barcode prefilled
@@ -1326,8 +1374,7 @@ export default function NewPurchaseFormPage({
   );
 
   const isServiceLine = (item) =>
-    (item.type || typeById.get(String(item.product ?? item._id))) ===
-    "service";
+    (item.type || typeById.get(String(item.product ?? item._id))) === "service";
 
   if (isLoading) {
     return (
@@ -1623,7 +1670,7 @@ export default function NewPurchaseFormPage({
                       Qty
                     </th>
                     <th className="text-right font-semibold px-2 py-2.5 border-b border-blue-100 w-36">
-                      Cost Price
+                      Purchase price
                     </th>
                     <th className="text-center font-semibold px-2 py-2.5 border-b border-blue-100 w-28">
                       Discount
@@ -1868,28 +1915,48 @@ export default function NewPurchaseFormPage({
                                   compact
                                   value={item.barcode}
                                   productName={item.name}
-                                  onChange={(v, generated) => {
+                                  onChange={(v) =>
                                     handleUpdateItemField(
                                       item._id,
                                       "barcode",
                                       v,
-                                    );
-                                    handleUpdateItemField(
-                                      item._id,
-                                      "barcodeAsBatch",
-                                      Boolean(generated),
-                                    );
-                                    if (generated && !item.batchNo) {
-                                      handleUpdateItemField(
-                                        item._id,
-                                        "batchNo",
-                                        v,
-                                      );
-                                    }
-                                  }}
+                                    )
+                                  }
                                 />
                               </div>
                             )}
+
+                            <div>
+                              <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-0.5">
+                                Existing Batch
+                              </label>
+                              <ExistingBatchPicker
+                                productId={item.product}
+                                value={item.batchNo}
+                                onPick={(b) => {
+                                  handleUpdateItemField(
+                                    item._id,
+                                    "batchNo",
+                                    b.batchNo || "",
+                                  );
+                                  handleUpdateItemField(
+                                    item._id,
+                                    "mfgDate",
+                                    b.mfgDate,
+                                  );
+                                  handleUpdateItemField(
+                                    item._id,
+                                    "expiryDate",
+                                    b.expiryDate,
+                                  );
+                                  handleUpdateItemField(
+                                    item._id,
+                                    "isExistingBatch",
+                                    Boolean(b.batchNo),
+                                  );
+                                }}
+                              />
+                            </div>
 
                             <div>
                               <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-400 mb-0.5">
@@ -1899,9 +1966,14 @@ export default function NewPurchaseFormPage({
                                 compact
                                 value={item.batchNo}
                                 productId={item.product}
-                                onChange={(v) =>
-                                  handleUpdateItemField(item._id, "batchNo", v)
-                                }
+                                onChange={(v) => {
+                                  handleUpdateItemField(item._id, "batchNo", v);
+                                  handleUpdateItemField(
+                                    item._id,
+                                    "isExistingBatch",
+                                    false,
+                                  );
+                                }}
                               />
                             </div>
 
@@ -1945,6 +2017,17 @@ export default function NewPurchaseFormPage({
                                 <ExpiryBadge expiryDate={item.expiryDate} />
                               </div>
                             </div>
+                            {!item.isExistingBatch && (
+                              <NewBatchSaleFields
+                                item={item}
+                                product={products.find(
+                                  (p) => String(p._id) === String(item.product),
+                                )}
+                                onChange={(k, v) =>
+                                  handleUpdateItemField(item._id, k, v)
+                                }
+                              />
+                            )}
                           </div>
                         </td>
                       </tr>

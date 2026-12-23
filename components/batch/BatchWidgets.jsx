@@ -10,8 +10,10 @@ import {
   formatDate,
   isValidObjectId,
   isValidBatchNo,
+  toDateInput,
   BATCH_NO_FORMAT_MSG,
 } from "../../utils/batch";
+import { useAuth } from "../../context/AuthContext";
 
 /* ---------- Expiry badge ---------- */
 export function ExpiryBadge({ expiryDate }) {
@@ -290,9 +292,56 @@ export function BatchSelect({ productId, value, onChange }) {
       <option value="">Select batch</option>
       {batches.map((b) => (
         <option key={b._id} value={b._id} disabled={b.isExpired}>
-          {b.batchNo} · Qty {b.quantity}
+          {b.batchNo}
+          {isStockEnabled ? ` · Qty ${b.quantity}` : ""}
           {b.expiryDate ? ` · Exp ${formatDate(b.expiryDate)}` : ""}
           {b.isExpired ? " (expired)" : ""}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/* ---------- Purchase: existing batch pick korar dropdown (optional) ---------- */
+export function ExistingBatchPicker({ productId, value, onPick }) {
+  const [batches, setBatches] = useState([]);
+  const { isStockEnabled } = useAuth();
+
+  useEffect(() => {
+    if (!isValidObjectId(productId)) return;
+    let alive = true;
+    api
+      .get(`/batch/product/${productId}`, { params: { all: "true" } })
+      .then((res) => alive && setBatches(res?.data || []))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [productId]);
+
+  if (!batches.length)
+    return <span className="text-[11px] text-slate-400">No batch yet</span>;
+
+  return (
+    <select
+      value={batches.find((b) => b.batchNo === value)?._id || ""}
+      onChange={(e) => {
+        const b = batches.find((x) => x._id === e.target.value);
+        if (!b) return onPick({ batchNo: "", mfgDate: "", expiryDate: "" });
+        onPick({
+          batchNo: b.batchNo,
+          mfgDate: toDateInput(b.mfgDate),
+          expiryDate: toDateInput(b.expiryDate),
+        });
+      }}
+      className="h-8 max-w-[220px] text-xs border border-slate-200 rounded-md px-1 bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
+    >
+      <option value="">New batch</option>
+      {batches.map((b) => (
+        <option key={b._id} value={b._id} disabled={b.isExpired}>
+          {b.batchNo}
+          {isStockEnabled ? ` · Qty ${b.quantity}` : ""}
+          {b.expiryDate ? ` · Exp ${formatDate(b.expiryDate)}` : ""}
         </option>
       ))}
     </select>
