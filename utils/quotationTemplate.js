@@ -44,7 +44,14 @@ const WATERMARK_TEXT = "Quotation";
 const WATERMARK_ANGLE = -35;
 const WATERMARK_FONT_PT = 72;
 
-export const generateQuotationHTML = (q = {}, store = {}, pageFormat = "a4") => {
+export const generateQuotationHTML = (
+  q = {},
+  store = {},
+  pageFormat = "a4",
+) => {
+  const isProforma = Boolean(q.proformaNumber);
+  const docTitle = isProforma ? "PROFORMA INVOICE" : "QUOTATION";
+  const docNumber = isProforma ? q.proformaNumber : q.quotationNumber;
   const isA4 = pageFormat === "a4";
   const paperHeight = isA4 ? 297 : 148;
 
@@ -91,7 +98,9 @@ export const generateQuotationHTML = (q = {}, store = {}, pageFormat = "a4") => 
   const address =
     typeof a === "string"
       ? a
-      : [a?.street, a?.city, a?.postalCode, a?.state].filter(Boolean).join(", ");
+      : [a?.street, a?.city, a?.postalCode, a?.state]
+          .filter(Boolean)
+          .join(", ");
   const bank = store.bankDetails || {};
   const hasBank = Boolean(
     bank.bankName || bank.accountNo || bank.ifsc || bank.upiId,
@@ -103,7 +112,7 @@ export const generateQuotationHTML = (q = {}, store = {}, pageFormat = "a4") => 
   const remarks = q.remarks || "";
 
   // ── static watermark ──
-  const watermark = `<div class="bill-watermark" aria-hidden="true"><span>${esc(WATERMARK_TEXT)}</span></div>`;
+  const watermark = `<div class="bill-watermark" aria-hidden="true"><span style="font-size:${isProforma ? 52 : WATERMARK_FONT_PT}pt">${isProforma ? "Proforma Invoice" : WATERMARK_TEXT}</span></div>`;
 
   // ── pagination (mm based) ──
   const heightOf = (item) => {

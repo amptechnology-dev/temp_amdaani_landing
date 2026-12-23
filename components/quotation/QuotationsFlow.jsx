@@ -5,21 +5,13 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { format } from "date-fns";
 import {
-  Plus,
-  Pencil,
-  Printer,
-  FileText,
-  CheckCircle2,
-  Loader2,
-  Search,
-  X,
-  RefreshCw,
-  User,
-  ScrollText,
+  Plus, Pencil, Printer, FileText, CheckCircle2, Loader2,
+  Search, X, RefreshCw, User, ScrollText, FileCheck2, Lock,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import api from "../../utils/api";
 import QuotationPreviewDialog from "./QuotationPreviewDialog";
 import { useAuth } from "../../context/AuthContext";
@@ -29,13 +21,22 @@ import NewQuotationFormPage from "./NewQuotationFormPage";
 const STATUS_META = {
   pending: { label: "Pending", cls: "bg-amber-500 text-white" },
   approved: { label: "Approved", cls: "bg-blue-600 text-white" },
+  proforma: { label: "Proforma", cls: "bg-teal-600 text-white" },
   invoiced: { label: "Invoiced", cls: "bg-purple-600 text-white" },
 };
 const STATUS_FILTERS = [
   { key: "all", label: "All" },
   { key: "pending", label: "Pending" },
   { key: "approved", label: "Approved" },
+  { key: "proforma", label: "Proforma" },
   { key: "invoiced", label: "Invoiced" },
+];
+const PAYMENT_METHODS = [
+  ["cash", "Cash"],
+  ["upi", "UPI"],
+  ["card", "Card"],
+  ["bank_transfer", "Bank Transfer"],
+  ["cheque", "Cheque"],
 ];
 const PAGE_SIZE = 10;
 
@@ -60,6 +61,105 @@ function StatusBadge({ status }) {
   return <Badge className={`text-[11px] ${meta.cls}`}>{meta.label}</Badge>;
 }
 
+// ── Proforma → Invoice (sudhu payment, baki sob locked) ─────────────────
+function ProformaBillDialog({ doc, onClose, onDone }) {
+  const [amountPaid, setAmountPaid] = useState(String(doc.grandTotal ?? 0));
+  const [paymentMethod, setPaymentMethod] = useState("cash");
+  const [paymentNote, setPaymentNote] = useState("");
+  const [remarks, setRemarks] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  const paid = num(amountPaid);
+  const due = Math.max(0, num(doc.grandTotal) - paid);
+  const fieldCls = "w-full h-9 px-3 text-sm border border-slate-200 rounded-lg bg-white";
+
+  const submit = async () => {
+    if (paid < 0 || paid > num(doc.grandTotal)) {
+      return toast.error("Paid amount thik nei");
+    }
+    setSaving(true);
+    try {
+      const res = await api.post(`/quotation/proforma-invoice/${doc._id}`, {
+        amountPaid: paid,
+        paymentMethod,
+        paymentNote: paymentMethod === "cash" ? "" : paymentNote.trim(),
+        remarks: remarks.trim(),
+      });
+      if (res?.success === false) throw new Error(res?.message || "Failed");
+      onDone(res?.data);
+    } catch (e) {
+      toast.error(errMsg(e, "Invoice creation failed"));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && !saving && onClose()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2 text-base">
+            <Lock className="w-4 h-4 text-teal-600" />
+            Bill {doc.proformaNumber}
+          </DialogTitle>
+        </DialogHeader>
+
+        <div className="rounded-lg bg-slate-50 border p-3 text-sm flex justify-between gap-3">
+          <span className="truncate">{safe(doc.customerName)}</span>
+          <span className="font-bold text-blue-600">{money(doc.grandTotal)}</span>
+        </div>
+
+        <label className="text-xs font-medium text-slate-500">
+          Amount Received
+          <input
+            inputMode="decimal"
+            value={amountPaid}
+            onChange={(e) => setAmountPaid(e.target.value.replace(/[^\d.]/g, ""))}
+            className={`${fieldCls} mt-1`}
+          />
+        </label>
+        <p className="text-xs font-semibold text-rose-500">Due: {money(due)}</p>
+
+        <label className="text-xs font-medium text-slate-500">
+          Payment Mode
+          <select
+            value={paymentMethod}
+            onChange={(e) => setPaymentMethod(e.target.value)}
+            className={`${fieldCls} mt-1`}
+          >
+            {PAYMENT_METHODS.map(([value, label]) => (
+              <option key={value} value={value}>{label}</option>
+            ))}
+          </select>
+        </label>
+
+        {paymentMethod !== "cash" && (
+          <input
+            value={paymentNote}
+            onChange={(e) => setPaymentNote(e.target.value)}
+            placeholder="Reference / Transaction ID"
+            className={fieldCls}
+          />
+        )}
+        <input
+          value={remarks}
+          onChange={(e) => setRemarks(e.target.value)}
+          placeholder="Remarks (optional)"
+          className={fieldCls}
+        />
+
+        <div className="flex justify-end gap-2">
+          <Button variant="outline" onClick={onClose} disabled={saving}>Cancel</Button>
+          <Button onClick={submit} disabled={saving}>
+            {saving && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
+            Create Invoice
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 // ── Main ────────────────────────────────────────────────────────────────
 export default function QuotationsFlow() {
   const router = useRouter();
@@ -79,6 +179,7 @@ export default function QuotationsFlow() {
 
   const [previewDoc, setPreviewDoc] = useState(null);
   const [previewStore, setPreviewStore] = useState({});
+  const [billDoc, setBillDoc] = useState(null);
 
   const fetchList = useCallback(async () => {
     setLoading(true);
@@ -128,6 +229,7 @@ export default function QuotationsFlow() {
         (!q ||
           [
             x.quotationNumber,
+            x.proformaNumber,
             x.customerName,
             x.customerMobile,
             x.userId?.name,
@@ -166,6 +268,22 @@ export default function QuotationsFlow() {
       setPreviewDoc(null);
       await fetchList();
     });
+
+  const makeProforma = (id) => {
+    if (!window.confirm("Proforma Invoice can't edit continue?")) return;
+    run(id, async () => {
+      const res = await api.put(`/quotation/proforma/${id}`);
+      if (res?.success === false) throw new Error(res?.message || "Failed");
+      toast.success("Proforma Invoice created");
+      setPreviewDoc(null);
+      await fetchList();
+    });
+  };
+
+  const billProforma = (doc) => {
+    setPreviewDoc(null);
+    setBillDoc(doc);
+  };
 
   const createInvoice = (id) => {
     setPreviewDoc(null);
@@ -215,25 +333,15 @@ export default function QuotationsFlow() {
         <div className="flex items-center gap-2">
           <ScrollText className="w-5 h-5 text-blue-600" />
           <div>
-            <h1 className="text-xl md:text-2xl font-bold text-slate-900">
-              Quotations
-            </h1>
+            <h1 className="text-xl md:text-2xl font-bold text-slate-900">Quotations</h1>
             <p className="text-sm text-slate-400">
               Create, approve and convert quotations to invoices
             </p>
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-sm h-9"
-            onClick={fetchList}
-            disabled={loading}
-          >
-            <RefreshCw
-              className={`w-4 h-4 mr-1.5 ${loading ? "animate-spin" : ""}`}
-            />
+          <Button variant="outline" size="sm" className="text-sm h-9" onClick={fetchList} disabled={loading}>
+            <RefreshCw className={`w-4 h-4 mr-1.5 ${loading ? "animate-spin" : ""}`} />
             Refresh
           </Button>
           <Button
@@ -291,9 +399,7 @@ export default function QuotationsFlow() {
       {/* Table */}
       <div className="bg-white rounded-lg border border-slate-200 overflow-hidden">
         <div className="flex items-center justify-between px-3 py-2.5 border-b border-slate-200 bg-slate-50">
-          <span className="text-base font-semibold text-slate-700">
-            Quotations
-          </span>
+          <span className="text-base font-semibold text-slate-700">Quotations</span>
           <span className="text-sm text-slate-400">
             Showing {paged.length} of {filtered.length}
           </span>
@@ -307,9 +413,7 @@ export default function QuotationsFlow() {
         ) : filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-14 text-center">
             <ScrollText className="w-11 h-11 text-slate-300 mb-2" />
-            <p className="text-base font-semibold text-slate-700">
-              No Quotations Found
-            </p>
+            <p className="text-base font-semibold text-slate-700">No Quotations Found</p>
             <p className="text-sm text-slate-400 max-w-xs mt-0.5 mb-3">
               {search
                 ? `No quotations match "${search}".`
@@ -334,31 +438,20 @@ export default function QuotationsFlow() {
             <table className="w-full text-sm border-collapse">
               <thead>
                 <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide border-b border-slate-200">
-                  <th className="text-left font-semibold px-3 py-2 w-14">
-                    SL No
-                  </th>
-                  <th className="text-left font-semibold px-3 py-2">
-                    Quotation No
-                  </th>
+                  <th className="text-left font-semibold px-3 py-2 w-14">SL No</th>
+                  <th className="text-left font-semibold px-3 py-2">Quotation No</th>
                   <th className="text-left font-semibold px-3 py-2">Date</th>
-                  <th className="text-left font-semibold px-3 py-2">
-                    Valid Till
-                  </th>
-                  <th className="text-left font-semibold px-3 py-2">
-                    Staff Name
-                  </th>
+                  <th className="text-left font-semibold px-3 py-2">Valid Till</th>
+                  <th className="text-left font-semibold px-3 py-2">Staff Name</th>
                   <th className="text-right font-semibold px-3 py-2">Amount</th>
-                  <th className="text-center font-semibold px-3 py-2">
-                    Status
-                  </th>
-                  <th className="text-center font-semibold px-3 py-2">
-                    Action
-                  </th>
+                  <th className="text-center font-semibold px-3 py-2">Status</th>
+                  <th className="text-center font-semibold px-3 py-2">Action</th>
                 </tr>
               </thead>
               <tbody>
                 {paged.map((x, index) => {
                   const busy = busyId === x._id;
+                  const locked = x.status === "proforma" || x.status === "invoiced";
                   return (
                     <tr
                       key={x._id}
@@ -371,9 +464,10 @@ export default function QuotationsFlow() {
                         {(page - 1) * PAGE_SIZE + index + 1}
                       </td>
                       <td className="px-3 py-2 align-middle whitespace-nowrap">
-                        <div className="text-slate-800 font-semibold">
-                          #{x.quotationNumber}
-                        </div>
+                        <div className="text-slate-800 font-semibold">#{x.quotationNumber}</div>
+                        {x.proformaNumber && (
+                          <div className="text-xs font-medium text-teal-600">{x.proformaNumber}</div>
+                        )}
                         <div className="text-xs text-slate-400 truncate max-w-[200px]">
                           {safe(x.customerName)}
                           {x.customerMobile ? ` · ${x.customerMobile}` : ""}
@@ -392,9 +486,7 @@ export default function QuotationsFlow() {
                         </span>
                       </td>
                       <td className="px-3 py-2 text-right align-middle whitespace-nowrap">
-                        <span className="text-blue-600 font-bold">
-                          {money(x.grandTotal)}
-                        </span>
+                        <span className="text-blue-600 font-bold">{money(x.grandTotal)}</span>
                       </td>
                       <td className="px-3 py-2 text-center align-middle">
                         <StatusBadge status={x.status} />
@@ -419,20 +511,41 @@ export default function QuotationsFlow() {
                               </Button>
                             )}
                             {x.status === "approved" && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  className="h-8 px-3 text-sm text-teal-700 border-teal-200 hover:bg-teal-50"
+                                  onClick={() => makeProforma(x._id)}
+                                >
+                                  <FileCheck2 className="w-3.5 h-3.5 mr-1" />
+                                  Proforma
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  className="h-8 px-3 text-sm bg-blue-600 hover:bg-blue-700 text-white"
+                                  onClick={() => createInvoice(x._id)}
+                                >
+                                  <FileText className="w-3.5 h-3.5 mr-1" />
+                                  Invoice
+                                </Button>
+                              </>
+                            )}
+                            {x.status === "proforma" && (
                               <Button
                                 size="sm"
-                                className="h-8 px-3 text-sm bg-blue-600 hover:bg-blue-700 text-white"
-                                onClick={() => createInvoice(x._id)}
+                                className="h-8 px-3 text-sm bg-teal-600 hover:bg-teal-700 text-white"
+                                onClick={() => billProforma(x)}
                               >
                                 <FileText className="w-3.5 h-3.5 mr-1" />
-                                Invoice
+                                Bill
                               </Button>
                             )}
                             <Button
                               size="sm"
                               variant="outline"
                               className="h-8 px-3 text-sm"
-                              disabled={x.status === "invoiced"}
+                              disabled={locked}
                               onClick={() => edit(x._id)}
                             >
                               <Pencil className="w-3.5 h-3.5 mr-1" />
@@ -462,25 +575,13 @@ export default function QuotationsFlow() {
       {/* Pagination */}
       {!loading && filtered.length > 0 && (
         <div className="flex justify-between items-center mt-3">
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-sm h-9"
-            disabled={page === 1}
-            onClick={() => setPage((p) => p - 1)}
-          >
+          <Button variant="outline" size="sm" className="text-sm h-9" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
             Previous
           </Button>
           <p className="text-sm text-slate-500">
             Page {page} of {totalPages}
           </p>
-          <Button
-            variant="outline"
-            size="sm"
-            className="text-sm h-9"
-            disabled={page === totalPages}
-            onClick={() => setPage((p) => p + 1)}
-          >
+          <Button variant="outline" size="sm" className="text-sm h-9" disabled={page === totalPages} onClick={() => setPage((p) => p + 1)}>
             Next
           </Button>
         </div>
@@ -494,7 +595,22 @@ export default function QuotationsFlow() {
         onEdit={edit}
         onApprove={approve}
         onCreateInvoice={createInvoice}
+        onCreateProforma={makeProforma}
+        onBillProforma={billProforma}
       />
+
+      {billDoc && (
+        <ProformaBillDialog
+          key={billDoc._id}
+          doc={billDoc}
+          onClose={() => setBillDoc(null)}
+          onDone={(invoice) => {
+            setBillDoc(null);
+            toast.success(`Invoice ${invoice?.invoiceNumber || ""} created`);
+            fetchList();
+          }}
+        />
+      )}
     </div>
   );
 }

@@ -609,6 +609,15 @@ export default function SalesFlow() {
   }, [searchParams]);
 
   const handleEditInvoice = async (invoiceId, targetStep = "form") => {
+    if (fullInvoice.isEditLocked) {
+      toast.error(
+        fullInvoice.isLocked
+          ? "Edit is not possiable because you are doing using proforma invoice"
+          : `Edit not allowed: ₹${fullInvoice.dueCollectedAmount} due payment has already been received on this invoice. Cancel the due payment(s) first.`,
+      );
+      setStep("list");
+      return;
+    }
     setIsFormLoading(true);
     setStep(targetStep);
     try {
