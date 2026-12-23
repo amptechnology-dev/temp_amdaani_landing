@@ -49,9 +49,6 @@ export const generateQuotationHTML = (
   store = {},
   pageFormat = "a4",
 ) => {
-  const isProforma = Boolean(q.proformaNumber);
-  const docTitle = isProforma ? "PROFORMA INVOICE" : "QUOTATION";
-  const docNumber = isProforma ? q.proformaNumber : q.quotationNumber;
   const isA4 = pageFormat === "a4";
   const paperHeight = isA4 ? 297 : 148;
 
@@ -112,7 +109,7 @@ export const generateQuotationHTML = (
   const remarks = q.remarks || "";
 
   // ── static watermark ──
-  const watermark = `<div class="bill-watermark" aria-hidden="true"><span style="font-size:${isProforma ? 52 : WATERMARK_FONT_PT}pt">${isProforma ? "Proforma Invoice" : WATERMARK_TEXT}</span></div>`;
+  const watermark = `<div class="bill-watermark" aria-hidden="true"><span>${WATERMARK_TEXT}</span></div>`;
 
   // ── pagination (mm based) ──
   const heightOf = (item) => {

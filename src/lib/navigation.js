@@ -25,6 +25,7 @@ import {
   CalendarClock,
   Layers,
   Truck,
+  FileCheck2
 } from "lucide-react";
 
 // -----------------------------------------
@@ -118,7 +119,7 @@ export const reportSubItems = [
     url: "/dashboard/reports/loading-sheet",
     icon: Truck,
     feature: "orders",
-  }
+  },
 ];
 
 // -----------------------------------------
@@ -165,6 +166,12 @@ export const sections = [
         title: "Quotations",
         url: "/dashboard/quotations",
         icon: FileText,
+        feature: "orders",
+      },
+      {
+        title: "Proforma Invoice",
+        url: "/dashboard/proforma",
+        icon: FileCheck2,
         feature: "orders",
       },
       { title: "Sales", url: "/dashboard/sales", icon: Receipt },

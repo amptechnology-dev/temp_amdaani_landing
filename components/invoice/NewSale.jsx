@@ -11,14 +11,6 @@ import InvoiceListPage from "./InvoiceList";
 import NewInvoiceFormPage from "./NewInvoiceFormPage";
 import AddItemsPage from "./AddItemsPage";
 
-const openInvoiceInPrintWindow = (html) => {
-  const w = window.open("", "_blank");
-  w.document.open();
-  w.document.write(html);
-  w.document.close();
-  setTimeout(() => w.print(), 500);
-};
-
 const showApiError = (err, fallback) => {
   const data = err?.response?.data || err?.data || err;
   const msgs = (Array.isArray(data?.errors) ? data.errors : [])
@@ -131,6 +123,8 @@ export default function SalesFlow() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [sourceOrderId, setSourceOrderId] = useState(null);
   const [sourceQuotationId, setSourceQuotationId] = useState(null);
+  // "quotation" ba "proforma" — create-invoice API route thik kore
+  const [sourceType, setSourceType] = useState("quotation");
   // Order-er original customer id — user form-e customer field edit korle
   // selectedCustomer._id clear hoye jay, tai eta alada rakha hoy.
   const [sourceCustomerId, setSourceCustomerId] = useState(null);
@@ -439,6 +433,7 @@ export default function SalesFlow() {
   const resetFormState = async () => {
     setSourceOrderId(null);
     setSourceQuotationId(null);
+    setSourceType("quotation");
     setSourceCustomerId(null);
     setSelectedCustomer(null);
     setCartItems([]);
@@ -449,6 +444,7 @@ export default function SalesFlow() {
     setPaymentNote("");
     setRemarks("");
     setAdditionalCharges([]);
+    setIsGstInvoice(true);
     setIsEditMode(false);
     setExistingInvoiceId(null);
     setEditInvoiceStoredata(null);
@@ -567,26 +563,40 @@ export default function SalesFlow() {
     }
   };
 
-  const handleStartFromQuotation = async (id) => {
+  // Quotation ar Proforma duto-r jonno
+  const handleStartFromQuotation = async (id, type = "quotation") => {
+    const label = type === "proforma" ? "Proforma invoice" : "Quotation";
+    const validStatus = type === "proforma" ? "open" : "approved";
+
     setIsFormLoading(true);
     try {
       await resetFormState();
-      const q = (await api.get(`/quotation/id/${id}`))?.data;
-      if (q?.status !== "approved") {
-        toast.error("Quotation is not approved or already invoiced");
+      const q = (await api.get(`/${type}/id/${id}`))?.data;
+      if (!q) {
+        toast.error(`${label} not found`);
         return;
       }
+      if (q.status !== validStatus) {
+        toast.error(`${label} is not ${validStatus} or already invoiced`);
+        return;
+      }
+
       setSelectedCustomer({
         ...q.customer,
         deliveryAddress: q.deliveryAddress || q.customer?.deliveryAddress || "",
       });
-      setSourceCustomerId(String(q.customer?._id || ""));
-      setCartItems(await Promise.all(q.items.map(buildCartItemFromOrderItem)));
-      setRemarks(`Created from quotation ${q.quotationNumber}`);
+      setSourceCustomerId(q.customer?._id ? String(q.customer._id) : null);
+      setCartItems(
+        await Promise.all((q.items || []).map(buildCartItemFromOrderItem)),
+      );
+      setRemarks(
+        `Created from ${type} ${q.proformaNumber || q.quotationNumber || ""}`.trim(),
+      );
+      setSourceType(type);
       setSourceQuotationId(q._id);
       setStep("form");
     } catch {
-      toast.error("Failed to load quotation");
+      toast.error(`Failed to load ${label.toLowerCase()}`);
     } finally {
       setIsFormLoading(false);
     }
@@ -598,26 +608,19 @@ export default function SalesFlow() {
     if (autoStartHandledRef.current) return;
     const orderId = searchParams.get("fromOrder");
     const quotationId = searchParams.get("fromQuotation");
+    const proformaId = searchParams.get("fromProforma");
     const shouldAutoStart = searchParams.get("new") === "true";
-    if (!orderId && !quotationId && !shouldAutoStart) return;
+    if (!orderId && !quotationId && !proformaId && !shouldAutoStart) return;
 
     autoStartHandledRef.current = true;
     if (orderId) handleStartFromOrder(orderId);
     else if (quotationId) handleStartFromQuotation(quotationId);
+    else if (proformaId) handleStartFromQuotation(proformaId, "proforma");
     else handleStartNewInvoice();
     router.replace("/dashboard/sales");
   }, [searchParams]);
 
   const handleEditInvoice = async (invoiceId, targetStep = "form") => {
-    if (fullInvoice.isEditLocked) {
-      toast.error(
-        fullInvoice.isLocked
-          ? "Edit is not possiable because you are doing using proforma invoice"
-          : `Edit not allowed: ₹${fullInvoice.dueCollectedAmount} due payment has already been received on this invoice. Cancel the due payment(s) first.`,
-      );
-      setStep("list");
-      return;
-    }
     setIsFormLoading(true);
     setStep(targetStep);
     try {
@@ -632,7 +635,9 @@ export default function SalesFlow() {
 
       if (fullInvoice.isEditLocked) {
         toast.error(
-          `Edit not allowed: ₹${fullInvoice.dueCollectedAmount} due payment has already been received on this invoice. Cancel the due payment(s) first.`,
+          fullInvoice.isLocked
+            ? "Edit is not possible because this invoice was created from a proforma invoice"
+            : `Edit not allowed: ₹${fullInvoice.dueCollectedAmount} due payment has already been received on this invoice. Cancel the due payment(s) first.`,
         );
         setStep("list");
         return;
@@ -702,6 +707,7 @@ export default function SalesFlow() {
   const handleBackToList = () => {
     setSourceOrderId(null);
     setSourceQuotationId(null);
+    setSourceType("quotation");
     setSourceCustomerId(null);
     setStep("list");
   };
@@ -827,17 +833,6 @@ export default function SalesFlow() {
     hasUserEditedPaid.current = false;
   };
 
-  const setItemQty = (productId, qty) => {
-    if (qty < 1) {
-      setCartItems((p) => p.filter((i) => i._id !== productId));
-      return;
-    }
-    setCartItems((p) =>
-      p.map((i) => (i._id === productId ? { ...i, qty } : i)),
-    );
-    hasUserEditedPaid.current = false;
-  };
-
   const handleCreateInvoice = async () => {
     if (!selectedCustomer || cartItems.length === 0) return null;
 
@@ -940,11 +935,14 @@ export default function SalesFlow() {
           status: "active",
         });
       } else if (sourceQuotationId) {
-        res = await api.post(`/quotation/create-invoice/${sourceQuotationId}`, {
-          ...invoiceData,
-          customer: selectedCustomer._id || sourceCustomerId || undefined,
-          status: "active",
-        });
+        res = await api.post(
+          `/${sourceType}/create-invoice/${sourceQuotationId}`,
+          {
+            ...invoiceData,
+            customer: selectedCustomer._id || sourceCustomerId || undefined,
+            status: "active",
+          },
+        );
       } else {
         res = await api.post("/invoice", invoiceData);
       }
@@ -963,7 +961,10 @@ export default function SalesFlow() {
         setSourceCustomerId(null);
       }
 
-      if (sourceQuotationId) setSourceQuotationId(null);
+      if (sourceQuotationId) {
+        setSourceQuotationId(null);
+        setSourceType("quotation");
+      }
 
       const createdDoc = res?.data?.invoice || res?.data;
       const savedInvoiceId = isEditMode ? existingInvoiceId : createdDoc?._id;

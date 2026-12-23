@@ -2,7 +2,7 @@
 import { useTheme } from "../context/ThemeContext";
 import { motion, AnimatePresence } from "framer-motion";
 import { themeConfig } from "../utils/ThemeConfig";
-import { Sun, Moon, Menu, X, ArrowRight } from "lucide-react";
+import { Sun, Moon, Menu, X, ArrowRight} from "lucide-react";
 import { useState, useRef, useEffect, useId } from "react";
 import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
