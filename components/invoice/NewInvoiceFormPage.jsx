@@ -1010,11 +1010,14 @@ function InvoiceBatchSelect({
   batchNo,
   autoSelect,
   onChange,
+  onBatchMrp,
 }) {
   const { isStockEnabled } = useAuth(); // component-er shurute
   const [batches, setBatches] = useState(null); // null = loading
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
+  const onBatchMrpRef = useRef(onBatchMrp);
+  onBatchMrpRef.current = onBatchMrp;
 
   useEffect(() => {
     let alive = true;
@@ -1036,6 +1039,15 @@ function InvoiceBatchSelect({
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productId, isStockEnabled]);
+
+  // barcode scan ba age theke selected batch thakleo tar MRP bosbe
+  useEffect(() => {
+    if (!autoSelect) return; // edit mode e saved MRP thakbe
+    const selected = batches?.find((b) => b._id === value);
+    if (Number(selected?.mrp) > 0) {
+      onBatchMrpRef.current?.(Number(selected.mrp));
+    }
+  }, [batches, value, autoSelect]);
 
   // ekta-i batch thakle nije theke select hobe
   useEffect(() => {
@@ -1437,6 +1449,11 @@ export default function NewInvoiceFormPage({
     Object.entries(fields).forEach(([k, v]) =>
       handleUpdateItemField(lineId, k, v),
     );
+    handleUpdateItemField(
+      lineId,
+      "mrp",
+      Number(b?.mrp) > 0 ? Number(b.mrp) : Number(product?.mrp || 0),
+    );
   };
 
   const handleAddRow = (product) => {
@@ -1489,7 +1506,9 @@ export default function NewInvoiceFormPage({
     );
     handleUpdateItemField(cartItemId, "unit", updatedProduct.unit || "PCS");
     handleUpdateItemField(cartItemId, "hsn", updatedProduct.hsn || "");
-    handleUpdateItemField(cartItemId, "mrp", Number(updatedProduct.mrp || 0));
+    if (!editingCartItem.batch) {
+      handleUpdateItemField(cartItemId, "mrp", Number(updatedProduct.mrp || 0));
+    }
     handleUpdateItemField(cartItemId, "discount", productDiscountValue);
     handleUpdateItemField(cartItemId, "discountType", productDiscountType);
   };
@@ -1883,7 +1902,11 @@ export default function NewInvoiceFormPage({
             </CardTitle>
           </CardHeader>
           <CardContent className="p-0 overflow-x-auto">
-            <table className="w-full text-sm border-collapse min-w-[900px]">
+            <table
+              className={`w-full text-sm border-collapse ${
+                isMrpEnabled ? "min-w-[1000px]" : "min-w-[900px]"
+              }`}
+            >
               <thead>
                 <tr className="bg-blue-50/70 text-blue-900/70 text-xs uppercase tracking-wide">
                   <th className="text-left font-semibold px-3 py-2.5 border-b border-blue-100 w-10">
@@ -1910,6 +1933,11 @@ export default function NewInvoiceFormPage({
                   <th className="text-right font-semibold px-3 py-2.5 border-b border-blue-100 w-16">
                     GST%
                   </th>
+                  {isMrpEnabled && (
+                    <th className="text-right font-semibold px-3 py-2.5 border-b border-blue-100 w-24">
+                      MRP
+                    </th>
+                  )}
                   <th className="text-right font-semibold px-3 py-2.5 border-b border-blue-100 w-28">
                     Total
                   </th>
@@ -1974,6 +2002,9 @@ export default function NewInvoiceFormPage({
                               batchNo={item.batchNo}
                               autoSelect={!isEditMode}
                               onChange={(b) => applyBatchToLine(item._id, b)}
+                              onBatchMrp={(mrp) =>
+                                handleUpdateItemField(item._id, "mrp", mrp)
+                              }
                             />
                             <ExpiryBadge expiryDate={item.expiryDate} />
                             {isStockEnabled &&
@@ -2048,6 +2079,13 @@ export default function NewInvoiceFormPage({
                       <td className="px-3 py-1.5 border-b border-slate-100 text-right text-slate-500">
                         {item.gstRate || 0}%
                       </td>
+                      {isMrpEnabled && (
+                        <td className="px-3 py-1.5 border-b border-slate-100 text-right text-slate-600">
+                          {Number(item.mrp) > 0
+                            ? `₹${Number(item.mrp).toFixed(2)}`
+                            : "-"}
+                        </td>
+                      )}
                       <td className="px-3 py-1.5 border-b border-slate-100 text-right font-bold text-blue-600">
                         ₹{Number(item.total ?? 0).toFixed(2)}
                       </td>
@@ -2093,7 +2131,10 @@ export default function NewInvoiceFormPage({
                       showPurchaseRate={showPurchaseRate}
                     />
                   </td>
-                  <td colSpan={8} className="px-3 py-2.5"></td>
+                  <td
+                    colSpan={isMrpEnabled ? 9 : 8}
+                    className="px-3 py-2.5"
+                  ></td>
                 </tr>
               </tbody>
             </table>

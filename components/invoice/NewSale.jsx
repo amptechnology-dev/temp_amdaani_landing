@@ -830,7 +830,7 @@ export default function SalesFlow() {
     setCartItems((prev) =>
       prev.map((i) => (i._id === id ? { ...i, [field]: value } : i)),
     );
-    hasUserEditedPaid.current = false;
+    if (field !== "mrp") hasUserEditedPaid.current = false;
   };
 
   const handleRemoveItem = (id) => {
