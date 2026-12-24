@@ -24,7 +24,6 @@ import { Badge } from "@/components/ui/badge";
 import api from "../../utils/api";
 import { useAuth } from "../../context/AuthContext";
 import AddItemFormModal from "../invoice/AddItemFormModal";
-// Path ta tomar folder structure onujayi thik koro
 import {
   currency,
   formatQty,

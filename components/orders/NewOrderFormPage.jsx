@@ -40,6 +40,8 @@ export const formatQty = (n) =>
     .replace(/\.?0+$/, "");
 
 export function StockBadge({ stock }) {
+  const { isStockEnabled } = useAuth();
+  if (!isStockEnabled) return null;
   if (stock === undefined || stock === null || isNaN(Number(stock)))
     return null;
   const n = Number(stock);
