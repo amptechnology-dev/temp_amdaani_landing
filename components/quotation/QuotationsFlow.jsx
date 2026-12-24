@@ -56,6 +56,11 @@ const errMsg = (e, fb) =>
   e?.message ||
   fb;
 
+const normalizeStatus = (q) => {
+  const s = String(q?.status || "").toLowerCase();
+  return { ...q, status: ["approved", "invoiced"].includes(s) ? s : "pending" };
+};
+
 function StatusBadge({ status }) {
   const meta = STATUS_META[status] || STATUS_META.pending;
   return <Badge className={`text-[11px] ${meta.cls}`}>{meta.label}</Badge>;
@@ -94,7 +99,13 @@ export default function QuotationsFlow() {
       setProformaRefs(
         new Set(proformas.map((p) => p.sourceQuotationNumber).filter(Boolean)),
       );
-      setList(res?.data?.docs ?? res?.data ?? []);
+      console.log(
+        (res?.data?.docs ?? res?.data ?? []).map((q) => [
+          q.quotationNumber,
+          q.status,
+        ]),
+      );
+      setList((res?.data?.docs ?? res?.data ?? []).map(normalizeStatus));
     } catch {
       toast.error("Failed to load quotations");
     } finally {
@@ -198,7 +209,9 @@ export default function QuotationsFlow() {
       ]);
       const store = storeRes?.data?.data || storeRes?.data;
       setPreviewStore({ ...contextStore, ...(store || {}) });
-      setPreviewDoc(quoteRes?.data?.data || quoteRes?.data || q);
+      setPreviewDoc(
+        normalizeStatus(quoteRes?.data?.data || quoteRes?.data || q),
+      );
     });
 
   // ── form step ──
@@ -527,7 +540,7 @@ export default function QuotationsFlow() {
         onApprove={approve}
         onCreateInvoice={createInvoice}
         onCreateProforma={makeProforma}
-                hasProforma={proformaRefs.has(previewDoc?.quotationNumber)}
+        hasProforma={proformaRefs.has(previewDoc?.quotationNumber)}
       />
     </div>
   );

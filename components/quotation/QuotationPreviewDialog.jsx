@@ -14,7 +14,7 @@ export default function QuotationPreviewDialog({
   onApprove,
   onCreateInvoice,
   onCreateProforma,
-  hasProforma
+  hasProforma,
 }) {
   return (
     <DocumentPreviewDialog
@@ -33,6 +33,17 @@ export default function QuotationPreviewDialog({
       >
         <Pencil className="w-3.5 h-3.5 mr-1.5" /> Edit
       </Button>
+      {quotation?.status === "pending" && (
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={busy}
+          onClick={() => onApprove(quotation._id)}
+          className="text-green-700 border-green-200 hover:bg-green-50"
+        >
+          <CheckCircle2 className="w-3.5 h-3.5 mr-1.5" /> Approve
+        </Button>
+      )}
       {quotation?.status === "pending" && (
         <Button
           size="sm"
