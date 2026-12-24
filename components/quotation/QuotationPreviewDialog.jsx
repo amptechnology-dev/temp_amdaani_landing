@@ -14,6 +14,7 @@ export default function QuotationPreviewDialog({
   onApprove,
   onCreateInvoice,
   onCreateProforma,
+  hasProforma
 }) {
   return (
     <DocumentPreviewDialog
@@ -44,14 +45,16 @@ export default function QuotationPreviewDialog({
       )}
       {quotation?.status === "approved" && (
         <>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={busy}
-            onClick={() => onCreateProforma(quotation._id)}
-          >
-            <FileText className="w-3.5 h-3.5 mr-1.5" /> Proforma Invoice
-          </Button>
+          {!hasProforma && (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={busy}
+              onClick={() => onCreateProforma(quotation._id)}
+            >
+              <FileText className="w-3.5 h-3.5 mr-1.5" /> Proforma Invoice
+            </Button>
+          )}
           <Button size="sm" onClick={() => onCreateInvoice(quotation._id)}>
             <FileText className="w-3.5 h-3.5 mr-1.5" /> Create Invoice
           </Button>

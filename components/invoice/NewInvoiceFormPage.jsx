@@ -1020,14 +1020,21 @@ function InvoiceBatchSelect({
     let alive = true;
     setBatches(null);
     api
-      .get(`/batch/product/${productId}`, {
-        params: isStockEnabled ? {} : { all: "true" },
+      .get(`/batch/product/${productId}`)
+      .then((res) => {
+        if (!alive) return;
+        // expired / 0 qty hide; edit mode e saved batch ta thakbe
+        setBatches(
+          (res?.data || []).filter(
+            (b) => b._id === value || (!b.isExpired && Number(b.quantity) > 0),
+          ),
+        );
       })
-      .then((res) => alive && setBatches(res?.data || []))
       .catch(() => alive && setBatches([]));
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productId, isStockEnabled]);
 
   // ekta-i batch thakle nije theke select hobe
@@ -1391,8 +1398,8 @@ export default function NewInvoiceFormPage({
         toast.error(`No product found for barcode ${code}`);
         return;
       }
-      if (data.batches?.length && !data.suggestedBatch) {
-        toast.error(`${data.product.name}: all batches are expired`);
+      if (data.noUsableBatch && isStockEnabled) {
+        toast.error(`${data.product.name}: no stock in any valid batch`);
         return;
       }
       setAllProducts?.((prev) =>

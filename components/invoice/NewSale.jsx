@@ -10,6 +10,8 @@ import { daysUntil, normalizeDate, batchSaleFields } from "../../utils/batch";
 import InvoiceListPage from "./InvoiceList";
 import NewInvoiceFormPage from "./NewInvoiceFormPage";
 import AddItemsPage from "./AddItemsPage";
+import NegativeStockDialog from "./NegativeStockDialog";
+import BatchRequiredDialog from "./BatchRequiredDialog";
 
 const showApiError = (err, fallback) => {
   const data = err?.response?.data || err?.data || err;
@@ -111,6 +113,22 @@ export default function SalesFlow() {
   const [additionalCharges, setAdditionalCharges] = useState([]);
 
   const hasUserEditedPaid = useRef(false);
+
+  const [stockDialog, setStockDialog] = useState({ open: false, messages: [] });
+  const [missingBatchItems, setMissingBatchItems] = useState([]);
+  const stockResolveRef = useRef(null);
+
+  const askNegativeStock = (messages) =>
+    new Promise((resolve) => {
+      stockResolveRef.current = resolve;
+      setStockDialog({ open: true, messages });
+    });
+
+  const answerNegativeStock = (answer) => {
+    stockResolveRef.current?.(answer);
+    stockResolveRef.current = null;
+    setStockDialog((prev) => ({ ...prev, open: false }));
+  };
 
   const [isEditMode, setIsEditMode] = useState(false);
   const [existingInvoiceId, setExistingInvoiceId] = useState(null);
@@ -774,26 +792,18 @@ export default function SalesFlow() {
     hasUserEditedPaid.current = false;
   };
 
-  // ✅ NEW: with batch tracking ON → auto-pick FEFO batch (earliest non-expired)
   const addToCartSmart = async (product, forcedBatch) => {
     if (!isBatchEnabled || product.type === "service" || forcedBatch)
       return addToCart(product, forcedBatch || null);
+
     let batch = null;
     try {
-      const res = await api.get(`/batch/product/${product._id}`, {
-        params: isStockEnabled ? {} : { all: "true" },
-      });
-      const batches = res?.data || [];
-      if (batches.length) {
-        const live = batches.filter((b) => !b.isExpired);
-        batch = live.find((b) => b.quantity > 0) || live[0] || null;
-        if (!batch) {
-          toast.error(`${product.name}: all batches are expired`);
-          return;
-        }
-      }
+      const res = await api.get(`/batch/product/${product._id}`);
+      batch =
+        (res?.data || []).find((b) => !b.isExpired && Number(b.quantity) > 0) ||
+        null;
     } catch {
-      /* fall back to a batch-less line */
+      /* batch chara add hobe, submit e check hobe */
     }
     addToCart(product, batch);
   };
@@ -838,6 +848,16 @@ export default function SalesFlow() {
 
     // (d) batch validations
     if (isBatchEnabled) {
+      const missing = invoiceCalculations.computedItems.filter((i) => {
+        const type =
+          i.type ||
+          allProducts.find((p) => p._id === String(i.product ?? i._id))?.type;
+        return type !== "service" && !i.batch;
+      });
+      if (missing.length) {
+        setMissingBatchItems(missing.map((i) => i.name));
+        return null;
+      }
       const expired = invoiceCalculations.computedItems.find(
         (i) => i.expiryDate && daysUntil(i.expiryDate) < 0,
       );
@@ -925,26 +945,44 @@ export default function SalesFlow() {
         remarks: remarks || "",
       };
 
-      let res;
-      if (isEditMode) {
-        res = await api.put(`/invoice/id/${existingInvoiceId}`, invoiceData);
-      } else if (sourceOrderId) {
-        res = await api.post(`/order/create-invoice/${sourceOrderId}`, {
-          ...invoiceData,
+      const sendInvoice = (extra = {}) => {
+        const body = { ...invoiceData, ...extra };
+        const fromSource = {
+          ...body,
           customer: selectedCustomer._id || sourceCustomerId || undefined,
           status: "active",
-        });
-      } else if (sourceQuotationId) {
-        res = await api.post(
-          `/${sourceType}/create-invoice/${sourceQuotationId}`,
-          {
-            ...invoiceData,
-            customer: selectedCustomer._id || sourceCustomerId || undefined,
-            status: "active",
-          },
+        };
+        if (isEditMode)
+          return api.put(`/invoice/id/${existingInvoiceId}`, body);
+        if (sourceOrderId)
+          return api.post(`/order/create-invoice/${sourceOrderId}`, fromSource);
+        if (sourceQuotationId)
+          return api.post(
+            `/${sourceType}/create-invoice/${sourceQuotationId}`,
+            fromSource,
+          );
+        return api.post("/invoice", body);
+      };
+
+      // stock ON + batch OFF hole tobei minus e bill korar option
+      const canOverride = isStockEnabled && !isBatchEnabled;
+      const isShort = (d) => d?.message === "Insufficient stock";
+
+      let res;
+      try {
+        res = await sendInvoice();
+      } catch (err) {
+        const data = err?.response?.data || err?.data || err;
+        if (!(canOverride && isShort(data))) throw err;
+        res = { ...data, success: false };
+      }
+
+      if (canOverride && res?.success === false && isShort(res)) {
+        const ok = await askNegativeStock(
+          (res.errors || []).map((e) => e.message),
         );
-      } else {
-        res = await api.post("/invoice", invoiceData);
+        if (!ok) return null;
+        res = await sendInvoice({ allowNegativeStock: true });
       }
 
       if (res?.success === false) {
@@ -1102,51 +1140,63 @@ export default function SalesFlow() {
   }
 
   return (
-    <NewInvoiceFormPage
-      isLoading={isFormLoading}
-      isEditMode={isEditMode}
-      invoiceNumber={invoiceNumber}
-      customers={customers}
-      selectedCustomer={selectedCustomer}
-      setSelectedCustomer={setSelectedCustomer}
-      cartItems={invoiceCalculations.computedItems}
-      products={allProducts}
-      addToCart={addToCartSmart}
-      onOpenAddItems={() => setStep("items")}
-      onBack={handleBackToList}
-      onInvoiceModalClose={handleInvoiceModalClose}
-      discount={discount}
-      setDiscount={setDiscount}
-      invoiceCalculations={invoiceCalculations}
-      paymentMethod={paymentMethod}
-      setPaymentMethod={setPaymentMethod}
-      paidAmount={paidAmount}
-      setPaidAmount={(val) => {
-        hasUserEditedPaid.current = true;
-        setPaidAmount(val);
-      }}
-      paymentNote={paymentNote}
-      setPaymentNote={setPaymentNote}
-      remarks={remarks}
-      setRemarks={setRemarks}
-      payment={payment}
-      handleCreateInvoice={handleCreateInvoice}
-      isSubmitting={isSubmitting}
-      formValues={formValues}
-      storedata={
-        isEditMode && editInvoiceStoredata ? editInvoiceStoredata : storedata
-      }
-      isGstInvoice={isGstInvoice}
-      isMrpEnabled={isMrpEnabled}
-      handleUpdateQuantity={handleUpdateQuantities}
-      handleUpdateItemField={handleUpdateItemField}
-      handleRemoveItem={handleRemoveItem}
-      handleClearCart={handleClearCart}
-      setAllProducts={setAllProducts}
-      additionalCharges={invoiceCalculations.additionalCharges}
-      setAdditionalCharges={setAdditionalCharges}
-      handleSaveAndContinue={handleSaveAndContinue}
-      sourceOrderId={sourceOrderId}
-    />
+    <>
+      <NewInvoiceFormPage
+        isLoading={isFormLoading}
+        isEditMode={isEditMode}
+        invoiceNumber={invoiceNumber}
+        customers={customers}
+        selectedCustomer={selectedCustomer}
+        setSelectedCustomer={setSelectedCustomer}
+        cartItems={invoiceCalculations.computedItems}
+        products={allProducts}
+        addToCart={addToCartSmart}
+        onOpenAddItems={() => setStep("items")}
+        onBack={handleBackToList}
+        onInvoiceModalClose={handleInvoiceModalClose}
+        discount={discount}
+        setDiscount={setDiscount}
+        invoiceCalculations={invoiceCalculations}
+        paymentMethod={paymentMethod}
+        setPaymentMethod={setPaymentMethod}
+        paidAmount={paidAmount}
+        setPaidAmount={(val) => {
+          hasUserEditedPaid.current = true;
+          setPaidAmount(val);
+        }}
+        paymentNote={paymentNote}
+        setPaymentNote={setPaymentNote}
+        remarks={remarks}
+        setRemarks={setRemarks}
+        payment={payment}
+        handleCreateInvoice={handleCreateInvoice}
+        isSubmitting={isSubmitting}
+        formValues={formValues}
+        storedata={
+          isEditMode && editInvoiceStoredata ? editInvoiceStoredata : storedata
+        }
+        isGstInvoice={isGstInvoice}
+        isMrpEnabled={isMrpEnabled}
+        handleUpdateQuantity={handleUpdateQuantities}
+        handleUpdateItemField={handleUpdateItemField}
+        handleRemoveItem={handleRemoveItem}
+        handleClearCart={handleClearCart}
+        setAllProducts={setAllProducts}
+        additionalCharges={invoiceCalculations.additionalCharges}
+        setAdditionalCharges={setAdditionalCharges}
+        handleSaveAndContinue={handleSaveAndContinue}
+        sourceOrderId={sourceOrderId}
+      />
+      <NegativeStockDialog
+        open={stockDialog.open}
+        messages={stockDialog.messages}
+        onConfirm={() => answerNegativeStock(true)}
+        onCancel={() => answerNegativeStock(false)}
+      />
+      <BatchRequiredDialog
+        items={missingBatchItems}
+        onClose={() => setMissingBatchItems([])}
+      />
+    </>
   );
 }

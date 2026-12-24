@@ -68,7 +68,6 @@ import {
 } from "../../utils/batch";
 import { showApiError } from "../../utils/apiError";
 
-
 const UNITS = [
   { name: "Piece", symbol: "pcs" },
   { name: "Box", symbol: "box" },
@@ -130,6 +129,11 @@ const GST_RATE_OPTIONS = COMMON_GST_RATES.map((r) => ({
 const isValidObjectId = (id) => /^[0-9a-fA-F]{24}$/.test(String(id || ""));
 
 const newKey = () => Math.random().toString(36).slice(2);
+const makeBatchNo = () => {
+  const d = new Date();
+  const stamp = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+  return `B${stamp}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+};
 const str = (v) => (v === undefined || v === null ? "" : String(v));
 
 const emptyBatchRow = (defaults = {}) => ({
@@ -271,7 +275,7 @@ function BatchRowsSection({ rows, onChange, productId, isMrpEnabled, onAdd }) {
               Batch {idx + 1}
               {r._id && !r.isOpening ? " (from purchase)" : ""}
             </span>
-            {!r._id && (
+            {!r._id && rows.length > 1 && (
               <button
                 type="button"
                 onClick={() => remove(r._key)}
@@ -1757,7 +1761,9 @@ export default function AddItemFormModal({
         openingStock: "",
         openingStockValue: "",
         barcode: initialBarcode,
-        batches: [],
+        batches: isBatchEnabled
+          ? [emptyBatchRow({ batchNo: makeBatchNo() })]
+          : [],
       };
     }
 
@@ -1830,13 +1836,23 @@ export default function AddItemFormModal({
         batchRowFromApi(b, activeItem),
       ),
     };
-  }, [activeItem, initialItemName, initialBarcode]);
+  }, [activeItem, initialItemName, initialBarcode, isBatchEnabled]);
 
   const handleSubmit = async (values, { resetForm, setSubmitting }) => {
     try {
       const isService = values.type === "service";
       const useBatch =
         isBatchEnabled && !isService && values.batches.length > 0;
+      if (
+        isBatchEnabled &&
+        !isService &&
+        !values.batches.length &&
+        !(isEditMode && canUpdateExisting)
+      ) {
+        toast.error("Batch is required. Please add a batch.");
+        setSubmitting(false);
+        return;
+      }
       const allowOpeningStock = !isService && isStockEnabled && !useBatch;
       const taxValidationErrors = useBatch
         ? {}
@@ -2180,6 +2196,18 @@ export default function AddItemFormModal({
                           return;
                         }
                         setFieldValue("hsnCode", hsn.code);
+                        setFieldValue(
+                          "batches",
+                          values.batches.map((r) =>
+                            r._id
+                              ? r
+                              : {
+                                  ...r,
+                                  gstRate: str(hsn.gstRate),
+                                  purchaseGstRate: str(hsn.gstRate),
+                                },
+                          ),
+                        );
 
                         if (hsn.gstRate && Number(hsn.gstRate) > 0) {
                           const rateObj = {

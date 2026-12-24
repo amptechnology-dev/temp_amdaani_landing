@@ -193,8 +193,6 @@ export default function Settings() {
       setLoading(true);
       const response = await api.put("/store/update-my-store", {
         settings: {
-          // store-er asol saved value pathai, plan-lock-er karone
-          // false dekhale-o jeno overwrite na hoy
           stockManagement: !!storeSettings?.stockManagement,
           purchaseOrderManagement: !!storeSettings?.purchaseOrderManagement,
           mrpManagement: !!storeSettings?.mrpManagement,
@@ -204,18 +202,26 @@ export default function Settings() {
       if (response?.success) {
         showToast("success", successMsg);
         await fetchUserProfile();
-      } else {
-        showToast("error", response?.message || "Failed to update settings");
+        return true;
       }
+      showToast("error", response?.message || "Failed to update settings");
+      return false;
     } catch {
       showToast("error", "Something went wrong");
+      return false;
     } finally {
       setLoading(false);
     }
   };
 
+  const isAnyBatchOn = isBatchEnabled || isBatchNumberEnabled;
+
   const handleStockToggle = () => {
     if (!guardFeature("stockManagement")) return;
+    if (isStockEnabled && isAnyBatchOn) {
+      showToast("error", "Turn off Barcode / Batch Number first");
+      return;
+    }
     updateStoreSettings(
       { stockManagement: !isStockEnabled },
       `Stock management ${!isStockEnabled ? "enabled" : "disabled"}`,
@@ -239,55 +245,53 @@ export default function Settings() {
       setMrpLoading,
     );
 
-  const handleBatchToggle = async () => {
-    if (!isBatchEnabled && !guardFeature("batchTracking")) return;
-    const turningOn = !isBatchEnabled;
-    await updateStoreSettings(
+  const toggleBatchMode = async ({
+    key,
+    otherKey,
+    isOn,
+    label,
+    setLoading,
+  }) => {
+    const turningOn = !isOn;
+    if (turningOn && !guardFeature(key)) return;
+    if (turningOn && !guardFeature("stockManagement")) return;
+
+    const saved = await updateStoreSettings(
       {
-        batchTracking: turningOn,
-        ...(turningOn ? { batchNumberTracking: false } : {}),
+        [key]: turningOn,
+        ...(turningOn ? { [otherKey]: false, stockManagement: true } : {}),
       },
-      `Barcode, batch & expiry tracking ${turningOn ? "enabled" : "disabled"}`,
-      setBatchLoading,
+      `${label} ${turningOn ? "enabled" : "disabled"}`,
+      setLoading,
     );
-    if (turningOn) {
-      try {
-        const r = await api.post("/batch/bootstrap");
-        if (r?.data?.created > 0)
-          showToast(
-            "success",
-            `${r.data.created} items' stock moved to opening batch`,
-          );
-      } catch {
-        /* silent */
-      }
+    if (!saved || !turningOn) return;
+
+    try {
+      const r = await api.post("/batch/bootstrap");
+      if (r?.data?.synced > 0)
+        showToast("success", "Batch stock synced with current stock");
+    } catch {
+      showToast("error", "Could not sync batch stock");
     }
   };
 
-  const handleBatchNumberToggle = async () => {
-    if (!isBatchNumberEnabled && !guardFeature("batchNumberTracking")) return;
-    const turningOn = !isBatchNumberEnabled;
-    await updateStoreSettings(
-      {
-        batchNumberTracking: turningOn,
-        ...(turningOn ? { batchTracking: false } : {}),
-      },
-      `Batch number tracking ${turningOn ? "enabled" : "disabled"}`,
-      setBatchNoLoading,
-    );
-    if (turningOn) {
-      try {
-        const r = await api.post("/batch/bootstrap");
-        if (r?.data?.created > 0)
-          showToast(
-            "success",
-            `${r.data.created} items' stock moved to opening batch`,
-          );
-      } catch {
-        /* silent */
-      }
-    }
-  };
+  const handleBatchToggle = () =>
+    toggleBatchMode({
+      key: "batchTracking",
+      otherKey: "batchNumberTracking",
+      isOn: isBatchEnabled,
+      label: "Barcode, batch & expiry tracking",
+      setLoading: setBatchLoading,
+    });
+
+  const handleBatchNumberToggle = () =>
+    toggleBatchMode({
+      key: "batchNumberTracking",
+      otherKey: "batchTracking",
+      isOn: isBatchNumberEnabled,
+      label: "Batch number tracking",
+      setLoading: setBatchNoLoading,
+    });
 
   const handleGstPerUnitToggle = () =>
     updateStoreSettings(
@@ -445,9 +449,11 @@ export default function Settings() {
                   icon={Package}
                   title="Stock Management"
                   description={
-                    hasFeature("stockManagement")
-                      ? "Enable inventory tracking and stock adjustments"
-                      : "Not included in your plan. Upgrade to use"
+                    !hasFeature("stockManagement")
+                      ? "Not included in your plan. Upgrade to use"
+                      : isAnyBatchOn
+                        ? "Required while Barcode / Batch Number is on"
+                        : "Enable inventory tracking and stock adjustments"
                   }
                   right={
                     <Switch

@@ -43,8 +43,14 @@ export default function ProformaFlow() {
 
   useEffect(() => {
     fetchList();
-    api.get("/customer?limit=500").then((r) => setCustomers(r?.data?.docs || [])).catch(() => {});
-    api.get("/product?page=1&limit=500").then((r) => setProducts(r?.data?.docs || [])).catch(() => {});
+    api
+      .get("/customer?limit=500")
+      .then((r) => setCustomers(r?.data?.docs || []))
+      .catch(() => {});
+    api
+      .get("/product?page=1&limit=500")
+      .then((r) => setProducts(r?.data?.docs || []))
+      .catch(() => {});
   }, [fetchList]);
 
   const getDoc = async (id) => {
@@ -55,7 +61,10 @@ export default function ProformaFlow() {
   const openNew = async () => {
     try {
       const res = await api.get("/proforma/next-number");
-      setForm({ doc: null, nextNumber: res?.data?.number || res?.data?.data?.number });
+      setForm({
+        doc: null,
+        nextNumber: res?.data?.number || res?.data?.data?.number,
+      });
     } catch {
       toast.error("Could not get Proforma number");
     }
@@ -66,7 +75,13 @@ export default function ProformaFlow() {
       const d = await getDoc(id);
       setPreview(null);
       // form quotation field name bojhe
-      setForm({ doc: { ...d, quotationNumber: d.proformaNumber, quotationDate: d.proformaDate } });
+      setForm({
+        doc: {
+          ...d,
+          quotationNumber: d.proformaNumber,
+          quotationDate: d.proformaDate,
+        },
+      });
     } catch {
       toast.error("Failed to open Proforma Invoice");
     }
@@ -74,14 +89,24 @@ export default function ProformaFlow() {
 
   const openPreview = async (id) => {
     try {
-      const [doc, storeRes] = await Promise.all([getDoc(id), api.get("/store").catch(() => null)]);
-      setPreview({ doc, store: { ...contextStore, ...(storeRes?.data?.data || storeRes?.data || {}) } });
+      const [doc, storeRes] = await Promise.all([
+        getDoc(id),
+        api.get("/store").catch(() => null),
+      ]);
+      setPreview({
+        doc,
+        store: {
+          ...contextStore,
+          ...(storeRes?.data?.data || storeRes?.data || {}),
+        },
+      });
     } catch {
       toast.error("Failed to open Proforma Invoice");
     }
   };
 
-  const createInvoice = (id) => router.push(`/dashboard/sales?fromProforma=${id}`);
+  const createInvoice = (id) =>
+    router.push(`/dashboard/sales?fromProforma=${id}`);
 
   if (form) {
     return (
@@ -97,7 +122,9 @@ export default function ProformaFlow() {
           setForm(null);
           fetchList();
         }}
-        onCustomerCreated={(c) => setCustomers((p) => [c, ...p.filter((x) => x._id !== c._id)])}
+        onCustomerCreated={(c) =>
+          setCustomers((p) => [c, ...p.filter((x) => x._id !== c._id)])
+        }
       />
     );
   }
@@ -106,13 +133,17 @@ export default function ProformaFlow() {
   const filtered = list.filter(
     (x) =>
       !term ||
-      [x.proformaNumber, x.customerName, x.customerMobile].some((v) => v?.toLowerCase().includes(term)),
+      [x.proformaNumber, x.customerName, x.customerMobile].some((v) =>
+        v?.toLowerCase().includes(term),
+      ),
   );
 
   return (
     <div className="min-h-screen p-3 md:p-4 bg-slate-50">
       <div className="flex items-center justify-between mb-3">
-        <h1 className="text-xl md:text-2xl font-bold text-slate-900">Proforma Invoice</h1>
+        <h1 className="text-xl md:text-2xl font-bold text-slate-900">
+          Proforma Invoice
+        </h1>
         <Button size="sm" className="h-9" onClick={openNew}>
           <Plus className="w-4 h-4 mr-1.5" /> New Proforma
         </Button>
@@ -134,7 +165,9 @@ export default function ProformaFlow() {
             <Loader2 className="w-5 h-5 animate-spin text-slate-400" />
           </div>
         ) : filtered.length === 0 ? (
-          <p className="text-center text-sm text-slate-400 py-14">No Proforma Invoices found</p>
+          <p className="text-center text-sm text-slate-400 py-14">
+            No Proforma Invoices found
+          </p>
         ) : (
           <table className="w-full text-sm">
             <thead>
@@ -149,34 +182,67 @@ export default function ProformaFlow() {
             </thead>
             <tbody>
               {filtered.map((x) => (
-                <tr key={x._id} className="border-b border-slate-100 hover:bg-blue-50/50 whitespace-nowrap">
+                <tr
+                  key={x._id}
+                  onClick={() => openPreview(x._id)}
+                  className="border-b border-slate-100 hover:bg-blue-50/50 whitespace-nowrap cursor-pointer"
+                >
                   <td className="px-3 py-2">
-                    <div className="font-semibold text-slate-800">{x.proformaNumber}</div>
+                    <div className="font-semibold text-slate-800">
+                      {x.proformaNumber}
+                    </div>
                     {x.sourceQuotationNumber && (
-                      <div className="text-xs text-slate-400">Ref: {x.sourceQuotationNumber}</div>
+                      <div className="text-xs text-slate-400">
+                        Ref: {x.sourceQuotationNumber}
+                      </div>
                     )}
                   </td>
                   <td className="px-3 py-2">{x.customerName || "-"}</td>
                   <td className="px-3 py-2">{fmtDate(x.proformaDate)}</td>
-                  <td className="px-3 py-2 text-right font-bold text-blue-600">{money(x.grandTotal)}</td>
+                  <td className="px-3 py-2 text-right font-bold text-blue-600">
+                    {money(x.grandTotal)}
+                  </td>
                   <td className="px-3 py-2 text-center">
-                    <Badge className={x.status === "invoiced" ? "bg-purple-600" : "bg-teal-600"}>
+                    <Badge
+                      className={
+                        x.status === "invoiced"
+                          ? "bg-purple-600"
+                          : "bg-teal-600"
+                      }
+                    >
                       {x.status === "invoiced" ? "Invoiced" : "Open"}
                     </Badge>
                   </td>
-                  <td className="px-3 py-2">
+                  <td
+                    className="px-3 py-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
                     <div className="flex justify-center gap-1.5">
                       {x.status === "open" && (
                         <>
-                          <Button size="sm" className="h-8" onClick={() => createInvoice(x._id)}>
+                          <Button
+                            size="sm"
+                            className="h-8"
+                            onClick={() => createInvoice(x._id)}
+                          >
                             <FileText className="w-3.5 h-3.5 mr-1" /> Invoice
                           </Button>
-                          <Button size="sm" variant="outline" className="h-8" onClick={() => openEdit(x._id)}>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            className="h-8"
+                            onClick={() => openEdit(x._id)}
+                          >
                             <Pencil className="w-3.5 h-3.5 mr-1" /> Edit
                           </Button>
                         </>
                       )}
-                      <Button size="sm" variant="outline" className="h-8 px-2.5" onClick={() => openPreview(x._id)}>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-8 px-2.5"
+                        onClick={() => openPreview(x._id)}
+                      >
                         <Printer className="w-3.5 h-3.5" />
                       </Button>
                     </div>
