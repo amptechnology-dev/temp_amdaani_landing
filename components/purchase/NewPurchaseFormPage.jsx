@@ -860,7 +860,7 @@ function InlineProductCombobox({ products, onSelect, onCreateNew, onRefresh }) {
   );
 }
 
-function NewBatchSaleFields({ item, product, onChange }) {
+function NewBatchSaleFields({ item, product, onChange, isMrpEnabled }) {
   const cls =
     "h-8 px-1.5 text-xs bg-white border border-slate-200 rounded-md focus:outline-none focus:ring-1 focus:ring-blue-500";
   const label =
@@ -883,6 +883,7 @@ function NewBatchSaleFields({ item, product, onChange }) {
 
   return (
     <div className="w-full flex flex-wrap items-end gap-3 border-t border-dashed border-indigo-200 pt-2">
+      {isMrpEnabled && num("mrp", "MRP", product?.mrp)}
       {num("saleSellingPrice", "Selling Price", product?.sellingPrice)}
       <button
         type="button"
@@ -1954,6 +1955,17 @@ export default function NewPurchaseFormPage({
                                     "isExistingBatch",
                                     Boolean(b.batchNo),
                                   );
+                                  const productMrp = products.find(
+                                    (p) =>
+                                      String(p._id) === String(item.product),
+                                  )?.mrp;
+                                  handleUpdateItemField(
+                                    item._id,
+                                    "mrp",
+                                    Number(b.mrp) > 0
+                                      ? Number(b.mrp)
+                                      : Number(productMrp || 0),
+                                  );
                                 }}
                               />
                             </div>
@@ -2020,6 +2032,7 @@ export default function NewPurchaseFormPage({
                             {!item.isExistingBatch && (
                               <NewBatchSaleFields
                                 item={item}
+                                isMrpEnabled={isMrpEnabled}
                                 product={products.find(
                                   (p) => String(p._id) === String(item.product),
                                 )}
@@ -2315,7 +2328,10 @@ export default function NewPurchaseFormPage({
               isLoading={isSubmitting}
               disabled={cartItems.length === 0}
               payment={payment}
-              cartItems={cartItems}
+              cartItems={cartItems.map((it) => ({
+                ...it,
+                mrp: Number(it.mrp) || 0,
+              }))}
               formValues={formValues}
               storedata={storedata}
               purchaseNumber={purchaseNumber}

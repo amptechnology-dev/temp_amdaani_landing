@@ -474,7 +474,7 @@ export default function PurchaseFlow() {
     setCartItems((prev) =>
       prev.map((i) => (i._id === id ? { ...i, [field]: value } : i)),
     );
-    hasUserEditedPaid.current = false;
+    if (field !== "mrp") hasUserEditedPaid.current = false;
   };
 
   const removeFromCart = (productId) => {
@@ -599,7 +599,7 @@ export default function PurchaseFlow() {
             name: item.name,
             hsn: item.hsn || "",
             unit: item.unit || "PCS",
-            mrp: item.mrp || 0,
+            mrp: Number(item.mrp) || 0,
             costPrice: item.costPrice,
             rate: item.costPrice,
             purchaseDiscount: Number(actualDiscountAmount.toFixed(2)),
@@ -651,6 +651,7 @@ export default function PurchaseFlow() {
         formValues,
         cartItems: invoiceCalculations.computedItems.map((it, i) => ({
           ...it,
+          mrp: Number(it.mrp) || 0,
           batchNo: res.data?.items?.[i]?.batchNo || it.batchNo,
         })),
         invoiceCalculations,
