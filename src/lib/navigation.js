@@ -145,7 +145,7 @@ export const sections = [
       { title: "Customers", url: "/dashboard/customers", icon: Users },
     ],
   },
-  {
+    {
     label: "Billing & Other Expenses",
     items: [
       {
@@ -175,6 +175,7 @@ export const sections = [
         feature: "orders",
       },
       { title: "Sales", url: "/dashboard/sales", icon: Receipt },
+      { title: "Challan", url: "/dashboard/challan", icon: Truck },
       { title: "Other Expenses", url: "/dashboard/expenses", icon: Wallet },
     ],
   },
