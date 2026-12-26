@@ -42,7 +42,7 @@ import { BarcodeScanInput, ExpiryBadge } from "../batch/BatchWidgets";
 import { formatDate } from "../../utils/batch";
 import { batchSaleFields, productSaleFields } from "../../utils/batch";
 import useBarcodeScanner from "../../src/hooks/useBarcodeScanner";
-
+import InlineProductCombobox from "../common/ProductCombobox";
 import InvoiceSummary from "./InvoiceSummary";
 import AddItemFormModal from "./AddItemFormModal";
 import indianStatesData from "../../src/assets/data/states.json";
@@ -684,225 +684,7 @@ function CustomerRequiredModal({ open, onClose }) {
   );
 }
 
-// -------------------------------
-// Inline product combobox for the "add row" — barcode search added
-// -------------------------------
-function InlineProductCombobox({
-  products,
-  onSelect,
-  onCreateNew,
-  showPurchaseRate,
-}) {
-  const [query, setQuery] = useState("");
-  const [open, setOpen] = useState(false);
-  const [coords, setCoords] = useState({ top: 0, left: 0, width: 0 });
-  const [highlightIndex, setHighlightIndex] = useState(-1);
-  const inputRef = useRef(null);
-  const dropdownRef = useRef(null);
-  const itemRefs = useRef([]);
 
-  const updateCoords = () => {
-    if (!inputRef.current) return;
-    const rect = inputRef.current.getBoundingClientRect();
-    setCoords({ top: rect.bottom + 4, left: rect.left, width: rect.width });
-  };
-
-  useEffect(() => {
-    if (!open) return;
-    updateCoords();
-    const handle = () => updateCoords();
-    window.addEventListener("scroll", handle, true);
-    window.addEventListener("resize", handle);
-    return () => {
-      window.removeEventListener("scroll", handle, true);
-      window.removeEventListener("resize", handle);
-    };
-  }, [open]);
-
-  useEffect(() => {
-    const onClickOutside = (e) => {
-      if (
-        inputRef.current &&
-        !inputRef.current.contains(e.target) &&
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target)
-      ) {
-        setOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", onClickOutside);
-    return () => document.removeEventListener("mousedown", onClickOutside);
-  }, []);
-
-  const filtered = (() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return products.slice(0, 15);
-    return products
-      .filter(
-        (p) =>
-          p.name?.toLowerCase().includes(q) ||
-          p.hsn?.toLowerCase().includes(q) ||
-          p.sku?.toLowerCase().includes(q) ||
-          p.barcodes?.some((b) => b.toLowerCase().includes(q)),
-      )
-      .slice(0, 15);
-  })();
-
-  const exactMatch = products.some(
-    (p) => p.name?.toLowerCase().trim() === query.trim().toLowerCase(),
-  );
-
-  useEffect(() => {
-    setHighlightIndex(-1);
-  }, [query, open]);
-
-  useEffect(() => {
-    if (highlightIndex >= 0 && itemRefs.current[highlightIndex]) {
-      itemRefs.current[highlightIndex].scrollIntoView({ block: "nearest" });
-    }
-  }, [highlightIndex]);
-
-  const pick = (product) => {
-    onSelect(product);
-    setQuery("");
-    setOpen(false);
-    setHighlightIndex(-1);
-  };
-
-  const handleCreateNew = () => {
-    onCreateNew(query.trim());
-    setQuery("");
-    setOpen(false);
-    setHighlightIndex(-1);
-  };
-
-  const showCreateRow = query.trim() && !exactMatch;
-  const totalRows = filtered.length + (showCreateRow ? 1 : 0);
-
-  const handleKeyDown = (e) => {
-    if (!open && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-      setOpen(true);
-      return;
-    }
-    if (!open) return;
-
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setHighlightIndex((prev) => (prev + 1 >= totalRows ? 0 : prev + 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setHighlightIndex((prev) => (prev - 1 < 0 ? totalRows - 1 : prev - 1));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      if (highlightIndex === -1) {
-        if (filtered.length === 1) pick(filtered[0]);
-        return;
-      }
-      if (highlightIndex < filtered.length) {
-        pick(filtered[highlightIndex]);
-      } else if (showCreateRow) {
-        handleCreateNew();
-      }
-    } else if (e.key === "Escape") {
-      setOpen(false);
-      setHighlightIndex(-1);
-    }
-  };
-
-  return (
-    <div className="relative w-full">
-      <div className="relative">
-        <PackageSearch className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-300 pointer-events-none" />
-        <input
-          ref={inputRef}
-          value={query}
-          onChange={(e) => {
-            setQuery(e.target.value);
-            setOpen(true);
-          }}
-          onFocus={() => setOpen(true)}
-          onKeyDown={handleKeyDown}
-          placeholder="Search or add a product…"
-          className="w-full max-w-[240px] h-9 pl-8 pr-2 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 focus:border-blue-400 bg-white transition-colors"
-        />
-      </div>
-
-      {open &&
-        typeof window !== "undefined" &&
-        createPortal(
-          <div
-            ref={dropdownRef}
-            style={{
-              position: "fixed",
-              top: coords.top,
-              left: coords.left,
-              width: coords.width,
-              zIndex: 9999,
-            }}
-            className="bg-white border border-slate-200 rounded-xl shadow-xl max-h-72 overflow-y-auto"
-          >
-            {filtered.map((p, idx) => (
-              <div
-                key={p._id}
-                ref={(el) => (itemRefs.current[idx] = el)}
-                onMouseEnter={() => setHighlightIndex(idx)}
-                onClick={() => pick(p)}
-                className={`flex items-center justify-between px-3 py-2 text-sm cursor-pointer border-b border-slate-50 last:border-0 ${
-                  highlightIndex === idx ? "bg-blue-50" : "hover:bg-blue-50"
-                }`}
-              >
-                <div className="min-w-0">
-                  <p className="font-medium text-slate-800 truncate">
-                    {p.name}
-                  </p>
-                  <p className="text-xs text-slate-400">
-                    HSN: {p.hsn || "-"} · {p.unit || "Pcs"}
-                  </p>
-                  {showPurchaseRate && (
-                    <p className="text-[11px] font-medium text-amber-700">
-                      Purchase: {purchaseRateLabel(p)}
-                    </p>
-                  )}
-                </div>
-                <div className="text-right shrink-0 ml-2 space-y-1">
-                  <span className="text-blue-600 font-semibold text-xs block">
-                    ₹{Number(p.sellingPrice ?? 0).toFixed(2)}
-                  </span>
-                  {p.type !== "service" && (
-                    <StockBadge stock={p.currentStock} />
-                  )}
-                </div>
-              </div>
-            ))}
-
-            {filtered.length === 0 && !query.trim() && (
-              <p className="text-xs text-slate-400 text-center py-4">
-                Start typing to search products
-              </p>
-            )}
-
-            {showCreateRow && (
-              <button
-                type="button"
-                ref={(el) => (itemRefs.current[filtered.length] = el)}
-                onMouseEnter={() => setHighlightIndex(filtered.length)}
-                onClick={handleCreateNew}
-                className={`w-full flex items-center gap-2 px-3 py-2.5 text-sm font-medium text-blue-600 border-t border-slate-100 ${
-                  highlightIndex === filtered.length
-                    ? "bg-blue-50"
-                    : "hover:bg-blue-50"
-                }`}
-              >
-                <Plus className="w-3.5 h-3.5" />
-                Create "{query.trim()}" as new product
-              </button>
-            )}
-          </div>,
-          document.body,
-        )}
-    </div>
-  );
-}
 
 // -------------------------------
 // Compact State selector
@@ -996,11 +778,10 @@ function CustomerStateSelect({ value, onChange }) {
   );
 }
 
-const batchLabel = (b, showQty) =>
+const batchLabel = (b, showQty, showMrp) =>
   `${b.batchNo}${showQty ? ` · Qty ${b.quantity}` : ""}` +
-  (b.sellingPrice != null
-    ? ` · Price ₹${Number(b.sellingPrice).toFixed(2)}`
-    : "") +
+  (showMrp && Number(b.mrp) > 0 ? ` · MRP ₹${Number(b.mrp).toFixed(2)}` : "") +
+  (b.sellingPrice != null ? ` · Price ₹${Number(b.sellingPrice).toFixed(2)}` : "") +
   (b.expiryDate ? ` · Exp ${formatDate(b.expiryDate)}` : "") +
   (b.isExpired ? " (expired)" : "");
 
@@ -1012,7 +793,7 @@ function InvoiceBatchSelect({
   onChange,
   onBatchMrp,
 }) {
-  const { isStockEnabled } = useAuth(); // component-er shurute
+  const { isStockEnabled, isMrpEnabled } = useAuth();
   const [batches, setBatches] = useState(null); // null = loading
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
@@ -1026,7 +807,7 @@ function InvoiceBatchSelect({
       .get(`/batch/product/${productId}`)
       .then((res) => {
         if (!alive) return;
-        // expired / 0 qty hide; edit mode e saved batch ta thakbe
+        // hide expired / zero qty batches, but keep the saved one in edit mode
         setBatches(
           (res?.data || []).filter(
             (b) => b._id === value || (!b.isExpired && Number(b.quantity) > 0),
@@ -1040,16 +821,16 @@ function InvoiceBatchSelect({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [productId, isStockEnabled]);
 
-  // barcode scan ba age theke selected batch thakleo tar MRP bosbe
+  // apply the MRP of an already selected batch (barcode scan etc.)
   useEffect(() => {
-    if (!autoSelect) return; // edit mode e saved MRP thakbe
+    if (!autoSelect) return;
     const selected = batches?.find((b) => b._id === value);
     if (Number(selected?.mrp) > 0) {
       onBatchMrpRef.current?.(Number(selected.mrp));
     }
   }, [batches, value, autoSelect]);
 
-  // ekta-i batch thakle nije theke select hobe
+  // select automatically when there is only one batch
   useEffect(() => {
     if (!autoSelect || value || batches?.length !== 1) return;
     if (!batches[0].isExpired) onChangeRef.current(batches[0]);
@@ -1063,11 +844,10 @@ function InvoiceBatchSelect({
   if (!batches.length && !value)
     return <span className="text-[11px] text-slate-400">No batch</span>;
 
-  // ekta-i batch ar seta selected → dropdown dekhabe na
   if (batches.length === 1 && batches[0]._id === value)
     return (
-      <span className="text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-md px-2 py-1">
-        {batchLabel(batches[0], isStockEnabled)}
+      <span className="inline-block max-w-full whitespace-normal break-words text-xs font-semibold text-slate-700 bg-slate-100 border border-slate-200 rounded-md px-2 py-1">
+        {batchLabel(batches[0], isStockEnabled, isMrpEnabled)}
       </span>
     );
 
@@ -1086,7 +866,7 @@ function InvoiceBatchSelect({
       )}
       {batches.map((b) => (
         <option key={b._id} value={b._id} disabled={b.isExpired}>
-          {batchLabel(b, isStockEnabled)}
+          {batchLabel(b, isStockEnabled, isMrpEnabled)}
         </option>
       ))}
     </select>
