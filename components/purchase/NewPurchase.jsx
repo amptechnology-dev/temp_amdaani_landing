@@ -474,7 +474,7 @@ export default function PurchaseFlow() {
     setCartItems((prev) =>
       prev.map((i) => (i._id === id ? { ...i, [field]: value } : i)),
     );
-    if (field !== "mrp") hasUserEditedPaid.current = false;
+    if (field !== "mrp" && !isEditMode) hasUserEditedPaid.current = false;
   };
 
   const removeFromCart = (productId) => {

@@ -783,6 +783,7 @@ export default function NewPurchaseFormPage({
     useState(false);
 
   const [newItemBarcode, setNewItemBarcode] = useState("");
+  const [focusBatchNo, setFocusBatchNo] = useState("");
 
   const handleScan = async (code) => {
     try {
@@ -991,6 +992,7 @@ export default function NewPurchaseFormPage({
   };
 
   const handleEditItem = async (item) => {
+    setFocusBatchNo((item.batchNo || "").trim());
     const productId = item.product || item._id;
     const isValidObjectId = (id) => /^[0-9a-fA-F]{24}$/.test(String(id || ""));
 
@@ -1024,35 +1026,43 @@ export default function NewPurchaseFormPage({
     }
   };
 
-  const handleNewProductCreated = (newItem) => {
+  const handleNewProductCreated = (newItem, batch) => {
     if (editingCartItem) {
       const targetId = editingCartItem.cartItemId || editingCartItem._id;
+      const set = (field, value) =>
+        handleUpdateItemField(targetId, field, value);
 
-      handleUpdateItemField(targetId, "name", newItem.name);
-      handleUpdateItemField(targetId, "type", newItem.type || "product");
-      handleUpdateItemField(targetId, "hsn", newItem.hsn || "");
-      handleUpdateItemField(targetId, "unit", newItem.unit || "PCS");
-      handleUpdateItemField(
-        targetId,
-        "costPrice",
-        Number(newItem.costPrice || 0),
-      );
-      handleUpdateItemField(
-        targetId,
-        "gstRate",
-        Number(newItem.purchaseGstRate ?? newItem.gstRate ?? 0),
-      );
-      handleUpdateItemField(
-        targetId,
-        "isPurchaseTaxInclusive",
-        Boolean(newItem.isPurchaseTaxInclusive),
-      );
-      handleUpdateItemField(targetId, "mrp", Number(newItem.mrp || 0));
-      handleUpdateItemField(
-        targetId,
-        "isTaxInclusive",
-        Boolean(newItem.isTaxInclusive),
-      );
+      set("name", newItem.name);
+      set("type", newItem.type || "product");
+      set("hsn", newItem.hsn || "");
+      set("unit", newItem.unit || "PCS");
+      set("costPrice", Number(newItem.costPrice || 0));
+      set("gstRate", Number(newItem.purchaseGstRate ?? newItem.gstRate ?? 0));
+      set("isPurchaseTaxInclusive", Boolean(newItem.isPurchaseTaxInclusive));
+      set("mrp", Number(newItem.mrp || 0));
+      set("isTaxInclusive", Boolean(newItem.isTaxInclusive));
+
+      // the line must show the values of its own batch, not of the last batch
+      if (batch) {
+        set("costPrice", Number(batch.purchasePrice || 0));
+        set("gstRate", Number(batch.purchaseGstRate || 0));
+        set("isPurchaseTaxInclusive", Boolean(batch.isPurchaseTaxInclusive));
+        if (Number(batch.mrp) > 0) set("mrp", Number(batch.mrp));
+        if (batch.batchNo) set("batchNo", batch.batchNo);
+        set("mfgDate", batch.mfgDate || "");
+        set("expiryDate", batch.expiryDate || "");
+        set("saleSellingPrice", batch.sellingPrice);
+        set("saleGstRate", batch.gstRate);
+        set("saleIsTaxInclusive", batch.isTaxInclusive);
+        set("saleDiscountType", batch.discountType);
+        set(
+          "saleDiscountValue",
+          batch.discountType === "percentage"
+            ? batch.discountPercentage
+            : batch.discountPrice,
+        );
+      }
+
       setAllProducts?.((prev) => [
         newItem,
         ...prev.filter((p) => p._id !== newItem._id),
@@ -2143,12 +2153,14 @@ export default function NewPurchaseFormPage({
           if (!open) {
             setEditingCartItem(null);
             setNewItemBarcode("");
+            setFocusBatchNo("");
           }
         }}
         onItemCreated={handleNewProductCreated}
         initialItemName={newItemPrefillName}
         initialBarcode={newItemBarcode}
         editItem={editingCartItem}
+        focusBatchNo={focusBatchNo}
       />
 
       <RemarksModal

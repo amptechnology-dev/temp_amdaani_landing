@@ -223,9 +223,18 @@ function GstSelect({ value, onChange, className }) {
 }
 
 function BatchRowsSection({ rows, onChange, productId, isMrpEnabled, onAdd }) {
+  const [expanded, setExpanded] = useState({});
+  const hasFocus = rows.some((r) => r.isFocused);
+
   const update = (key, patch) =>
     onChange(rows.map((r) => (r._key === key ? { ...r, ...patch } : r)));
   const remove = (key) => onChange(rows.filter((r) => r._key !== key));
+
+  // without a focused batch everything stays open, newly added rows are always open by default
+  const isOpen = (r) =>
+    expanded[r._key] ?? (!hasFocus || r.isFocused || !r._id);
+  const toggle = (r) =>
+    setExpanded((prev) => ({ ...prev, [r._key]: !isOpen(r) }));
 
   const fieldCls =
     "h-8 w-full px-2 text-xs border border-slate-200 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-blue-500";
@@ -265,115 +274,160 @@ function BatchRowsSection({ rows, onChange, productId, isMrpEnabled, onAdd }) {
         </Button>
       </div>
 
-      {rows.map((r, idx) => (
-        <div
-          key={r._key}
-          className="rounded-lg border border-slate-200 bg-white p-2.5 space-y-2"
-        >
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-bold text-slate-500">
-              Batch {idx + 1}
-              {r._id && !r.isOpening ? " (from purchase)" : ""}
-            </span>
-            {!r._id && rows.length > 1 && (
-              <button
-                type="button"
-                onClick={() => remove(r._key)}
-                className="text-rose-400"
-                title="Remove batch"
-              >
-                <Trash2 className="w-3.5 h-3.5" />
-              </button>
-            )}
-          </div>
+      {rows
+        .map((r, idx) => ({ r, idx }))
+        .sort(
+          (a, b) =>
+            Number(Boolean(b.r.isFocused)) - Number(Boolean(a.r.isFocused)),
+        )
+        .map(({ r, idx }) => {
+          const opened = isOpen(r);
+          return (
+            <div
+              key={r._key}
+              className={`rounded-lg border bg-white p-2.5 space-y-2 ${
+                r.isFocused
+                  ? "border-blue-300 ring-1 ring-blue-100"
+                  : "border-slate-200"
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggle(r)}
+                  aria-expanded={opened}
+                  className="flex-1 min-w-0 flex items-center justify-between gap-2 text-left"
+                >
+                  <span className="min-w-0 text-[11px] font-bold text-slate-500 break-words">
+                    Batch {idx + 1}
+                    {r._id && !r.isOpening ? " (from purchase)" : ""}
+                    {!opened && (
+                      <span className="font-medium text-slate-400">
+                        {" "}
+                        · {r.batchNo || "Auto"} · Qty {r.quantity || 0}
+                        {r.sellingPrice ? ` · Price ₹${r.sellingPrice}` : ""}
+                        {isMrpEnabled && r.mrp ? ` · MRP ₹${r.mrp}` : ""}
+                      </span>
+                    )}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 shrink-0 text-slate-400 transition-transform ${
+                      opened ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+                {!r._id && rows.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => remove(r._key)}
+                    className="text-rose-400"
+                    title="Remove batch"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
-            <div>
-              <label className={labelCls}>Batch No (auto if blank)</label>
-              <BatchNoField
-                compact
-                value={r.batchNo}
-                productId={productId}
-                onChange={(v) => update(r._key, { batchNo: v })}
-              />
-            </div>
-            <div>
-              <label className={labelCls}>Mfg Date</label>
-              <input
-                type="date"
-                value={r.mfgDate}
-                onChange={(e) => update(r._key, { mfgDate: e.target.value })}
-                className={fieldCls}
-              />
-            </div>
-            <div>
-              <label className={labelCls}>Expiry Date</label>
-              <input
-                type="date"
-                value={r.expiryDate}
-                min={r.mfgDate || undefined}
-                onChange={(e) => update(r._key, { expiryDate: e.target.value })}
-                className={fieldCls}
-              />
-            </div>
-            {numberField(r, "quantity", "Qty", {
-              disabled: Boolean(r._id) && !r.isOpening,
-            })}
-          </div>
+              {opened && (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                    <div>
+                      <label className={labelCls}>
+                        Batch No (auto if blank)
+                      </label>
+                      <BatchNoField
+                        compact
+                        value={r.batchNo}
+                        productId={productId}
+                        onChange={(v) => update(r._key, { batchNo: v })}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Mfg Date</label>
+                      <input
+                        type="date"
+                        value={r.mfgDate}
+                        onChange={(e) =>
+                          update(r._key, { mfgDate: e.target.value })
+                        }
+                        className={fieldCls}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Expiry Date</label>
+                      <input
+                        type="date"
+                        value={r.expiryDate}
+                        min={r.mfgDate || undefined}
+                        onChange={(e) =>
+                          update(r._key, { expiryDate: e.target.value })
+                        }
+                        className={fieldCls}
+                      />
+                    </div>
+                    {numberField(r, "quantity", "Qty", {
+                      disabled: Boolean(r._id) && !r.isOpening,
+                    })}
+                  </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
-            {numberField(r, "purchasePrice", "Purchase Price")}
-            <div>
-              <label className={labelCls}>Purchase GST %</label>
-              <GstSelect
-                value={r.purchaseGstRate}
-                onChange={(v) => update(r._key, { purchaseGstRate: v })}
-                className={fieldCls}
-              />
-            </div>
-            <div>
-              <label className={labelCls}>Purchase Tax</label>
-              <InclToggle
-                value={r.isPurchaseTaxInclusive}
-                onChange={(v) => update(r._key, { isPurchaseTaxInclusive: v })}
-              />
-            </div>
+                  <div className="grid grid-cols-2 md:grid-cols-3 gap-2">
+                    {numberField(r, "purchasePrice", "Purchase Price")}
+                    <div>
+                      <label className={labelCls}>Purchase GST %</label>
+                      <GstSelect
+                        value={r.purchaseGstRate}
+                        onChange={(v) => update(r._key, { purchaseGstRate: v })}
+                        className={fieldCls}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Purchase Tax</label>
+                      <InclToggle
+                        value={r.isPurchaseTaxInclusive}
+                        onChange={(v) =>
+                          update(r._key, { isPurchaseTaxInclusive: v })
+                        }
+                      />
+                    </div>
 
-            {numberField(r, "sellingPrice", "Sales Price *")}
-            <div>
-              <label className={labelCls}>Sales GST %</label>
-              <GstSelect
-                value={r.gstRate}
-                onChange={(v) => update(r._key, { gstRate: v })}
-                className={fieldCls}
-              />
-            </div>
-            <div>
-              <label className={labelCls}>Sales Tax</label>
-              <InclToggle
-                value={r.isTaxInclusive}
-                onChange={(v) => update(r._key, { isTaxInclusive: v })}
-              />
-            </div>
+                    {numberField(r, "sellingPrice", "Sales Price *")}
+                    <div>
+                      <label className={labelCls}>Sales GST %</label>
+                      <GstSelect
+                        value={r.gstRate}
+                        onChange={(v) => update(r._key, { gstRate: v })}
+                        className={fieldCls}
+                      />
+                    </div>
+                    <div>
+                      <label className={labelCls}>Sales Tax</label>
+                      <InclToggle
+                        value={r.isTaxInclusive}
+                        onChange={(v) => update(r._key, { isTaxInclusive: v })}
+                      />
+                    </div>
 
-            {numberField(r, "discountValue", "Discount")}
-            <div>
-              <label className={labelCls}>Discount Type</label>
-              <select
-                value={r.discountType}
-                onChange={(e) =>
-                  update(r._key, { discountType: e.target.value })
-                }
-                className={fieldCls}
-              >
-                <option value="amount">₹</option>
-                <option value="percentage">%</option>
-              </select>
+                    {numberField(r, "discountValue", "Discount")}
+                    <div>
+                      <label className={labelCls}>Discount Type</label>
+                      <select
+                        value={r.discountType}
+                        onChange={(e) =>
+                          update(r._key, { discountType: e.target.value })
+                        }
+                        className={fieldCls}
+                      >
+                        <option value="amount">₹</option>
+                        <option value="percentage">%</option>
+                      </select>
+                    </div>
+                    {isMrpEnabled && numberField(r, "mrp", "MRP *")}
+                  </div>
+                </>
+              )}
             </div>
-            {isMrpEnabled && numberField(r, "mrp", "MRP *")}
-          </div>
-        </div>
-      ))}
+          );
+        })}
     </div>
   );
 }
@@ -1584,6 +1638,7 @@ export default function AddItemFormModal({
   initialItemName = "",
   initialBarcode = "",
   editItem = null,
+  focusBatchNo = "",
 }) {
   const isEditMode = Boolean(editItem);
   const { isMrpEnabled, storeSettings, isStockEnabled } = useAuth();
@@ -1832,11 +1887,22 @@ export default function AddItemFormModal({
       openingStock: fyStock?.stock > 0 ? String(fyStock.stock) : "",
       openingStockValue: fyStock?.value > 0 ? String(fyStock.value) : "",
       barcode: activeItem.barcodes?.[0] || "",
-      batches: (activeItem.batches || []).map((b) =>
-        batchRowFromApi(b, activeItem),
-      ),
+      batches: (activeItem.batches || []).map((b) => ({
+        ...batchRowFromApi(b, activeItem),
+        isFocused:
+          Boolean(focusBatchNo) &&
+          String(b.batchNo || "")
+            .trim()
+            .toUpperCase() === focusBatchNo.trim().toUpperCase(),
+      })),
     };
-  }, [activeItem, initialItemName, initialBarcode, isBatchEnabled]);
+  }, [
+    activeItem,
+    initialItemName,
+    initialBarcode,
+    isBatchEnabled,
+    focusBatchNo,
+  ]);
 
   const handleSubmit = async (values, { resetForm, setSubmitting }) => {
     try {
@@ -2045,7 +2111,11 @@ export default function AddItemFormModal({
       );
       resetForm();
       onOpenChange(false);
-      onItemCreated?.(savedItem);
+      const focusedRow = batchRows.find((r) => r.isFocused);
+      onItemCreated?.(
+        savedItem,
+        focusedRow ? toBatchPayload(focusedRow) : null,
+      );
     } catch (err) {
       showApiError(toast, err, "Failed to save item. Please try again.");
     } finally {
