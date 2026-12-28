@@ -52,6 +52,7 @@ import PurchaseSummary from "./PurchaseSummary";
 import AddItemFormModal from "../../components/invoice/AddItemFormModal";
 import api from "../../utils/api";
 import InlineProductCombobox from "../common/ProductCombobox";
+import { toDateInput } from "../../utils/batch";
 
 // -------------------------------
 // Payment method options — same as Invoice form
@@ -992,7 +993,7 @@ export default function NewPurchaseFormPage({
   };
 
   const handleEditItem = async (item) => {
-    setFocusBatchNo((item.batchNo || "").trim());
+    setFocusBatchNo((item.selectedBatchNo || item.batchNo || "").trim());
     const productId = item.product || item._id;
     const isValidObjectId = (id) => /^[0-9a-fA-F]{24}$/.test(String(id || ""));
 
@@ -1048,7 +1049,10 @@ export default function NewPurchaseFormPage({
         set("gstRate", Number(batch.purchaseGstRate || 0));
         set("isPurchaseTaxInclusive", Boolean(batch.isPurchaseTaxInclusive));
         if (Number(batch.mrp) > 0) set("mrp", Number(batch.mrp));
-        if (batch.batchNo) set("batchNo", batch.batchNo);
+        if (batch.batchNo) {
+          set("batchNo", batch.batchNo);
+          set("selectedBatchNo", batch.batchNo);
+        }
         set("mfgDate", batch.mfgDate || "");
         set("expiryDate", batch.expiryDate || "");
         set("saleSellingPrice", batch.sellingPrice);
@@ -1729,34 +1733,33 @@ export default function NewPurchaseFormPage({
                               </label>
                               <ExistingBatchPicker
                                 productId={item.product}
-                                value={item.batchNo}
+                                value={item.selectedBatchNo || item.batchNo}
                                 onPick={(b) => {
-                                  handleUpdateItemField(
-                                    item._id,
-                                    "batchNo",
-                                    b.batchNo || "",
-                                  );
-                                  handleUpdateItemField(
-                                    item._id,
-                                    "mfgDate",
-                                    b.mfgDate,
-                                  );
-                                  handleUpdateItemField(
-                                    item._id,
-                                    "expiryDate",
-                                    b.expiryDate,
-                                  );
-                                  handleUpdateItemField(
-                                    item._id,
-                                    "isExistingBatch",
-                                    Boolean(b.batchNo),
-                                  );
+                                  const set = (field, value) =>
+                                    handleUpdateItemField(
+                                      item._id,
+                                      field,
+                                      value,
+                                    );
                                   const productMrp = products.find(
                                     (p) =>
                                       String(p._id) === String(item.product),
                                   )?.mrp;
-                                  handleUpdateItemField(
-                                    item._id,
+
+                                  set("selectedBatchNo", b.batchNo || "");
+                                  set("batchNo", b.batchNo || "");
+                                  set(
+                                    "mfgDate",
+                                    b.mfgDate ? toDateInput(b.mfgDate) : "",
+                                  );
+                                  set(
+                                    "expiryDate",
+                                    b.expiryDate
+                                      ? toDateInput(b.expiryDate)
+                                      : "",
+                                  );
+                                  set("isExistingBatch", Boolean(b.batchNo));
+                                  set(
                                     "mrp",
                                     Number(b.mrp) > 0
                                       ? Number(b.mrp)
@@ -1783,6 +1786,15 @@ export default function NewPurchaseFormPage({
                                   );
                                 }}
                               />
+                              {isEditMode &&
+                                item.selectedBatchNo &&
+                                item.batchNo?.trim() &&
+                                item.batchNo.trim() !==
+                                  item.selectedBatchNo && (
+                                  <p className="mt-0.5 text-[10px] font-medium text-amber-600">
+                                    {item.selectedBatchNo} will be renamed
+                                  </p>
+                                )}
                             </div>
 
                             <div>

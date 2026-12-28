@@ -922,16 +922,14 @@ function CategorySection({ value, onChange }) {
   );
 }
 
-function HsnCodeSection({ value, gstRate, onHsnSelect }) {
+function HsnCodeSection({ value, gstRate, onHsnSelect, onHsnUpdate }) {
   const [hsnCodes, setHsnCodes] = useState([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [isAddingNew, setIsAddingNew] = useState(false);
-
-  const [newCode, setNewCode] = useState("");
-  const [newDescription, setNewDescription] = useState("");
-  const [newGstRate, setNewGstRate] = useState("");
+  const [isFormOpen, setIsFormOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState(null);
+  const [form, setForm] = useState({ code: "", description: "", gstRate: "" });
   const [saving, setSaving] = useState(false);
   const [formErrors, setFormErrors] = useState({});
   const [highlightedIndex, setHighlightedIndex] = useState(0);
@@ -943,7 +941,7 @@ function HsnCodeSection({ value, gstRate, onHsnSelect }) {
       const res = await api.get("/hsncode");
       setHsnCodes(unwrapList(res));
     } catch {
-      // fail silently
+      toast.error("Failed to load HSN codes");
     } finally {
       setLoading(false);
     }
@@ -954,8 +952,8 @@ function HsnCodeSection({ value, gstRate, onHsnSelect }) {
   }, [open]);
 
   const filtered = useMemo(() => {
-    if (!search.trim()) return hsnCodes;
-    const q = search.toLowerCase();
+    const q = search.trim().toLowerCase();
+    if (!q) return hsnCodes;
     return hsnCodes.filter(
       (h) =>
         h.code?.toLowerCase().includes(q) ||
@@ -971,30 +969,39 @@ function HsnCodeSection({ value, gstRate, onHsnSelect }) {
     itemRefs.current[highlightedIndex]?.scrollIntoView({ block: "nearest" });
   }, [highlightedIndex]);
 
+  const openForm = (hsn = null) => {
+    setEditTarget(hsn);
+    setForm({
+      code: hsn?.code || "",
+      description: hsn?.description || "",
+      gstRate: str(hsn?.gstRate),
+    });
+    setFormErrors({});
+    setIsFormOpen(true);
+  };
+
+  const closeForm = () => {
+    setIsFormOpen(false);
+    setEditTarget(null);
+  };
+
+  const setField = (key, v) => setForm((prev) => ({ ...prev, [key]: v }));
+
   const handleSelect = (hsn) => {
     onHsnSelect(hsn);
     setOpen(false);
     setSearch("");
   };
 
-  const handleClear = () => {
-    onHsnSelect(null);
-    setOpen(false);
-  };
-
   const handleTriggerKeyDown = (e) => {
-    if (
-      !open &&
-      (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ")
-    ) {
+    if (!open && ["ArrowDown", "Enter", " "].includes(e.key)) {
       e.preventDefault();
       setOpen(true);
     }
   };
 
   const handleListKeyDown = (e) => {
-    if (isAddingNew) return;
-    if (filtered.length === 0) return;
+    if (isFormOpen || filtered.length === 0) return;
 
     if (e.key === "ArrowDown") {
       e.preventDefault();
@@ -1011,66 +1018,56 @@ function HsnCodeSection({ value, gstRate, onHsnSelect }) {
     }
   };
 
-  const validateNewHsn = () => {
+  const validate = () => {
     const errs = {};
-    if (!newCode.trim()) errs.code = "HSN code is required";
-    else if (!/^\d+$/.test(newCode.trim()))
+    if (!form.code.trim()) errs.code = "HSN code is required";
+    else if (!/^\d+$/.test(form.code.trim()))
       errs.code = "HSN code must contain only numbers";
 
-    if (newGstRate.trim() === "") errs.gstRate = "GST rate is required";
-    else {
-      const rate = parseFloat(newGstRate);
-      if (isNaN(rate)) errs.gstRate = "GST rate must be a valid number";
-      else if (rate < 0 || rate > 100)
-        errs.gstRate = "GST rate must be between 0 and 100";
-    }
+    const rate = Number(form.gstRate);
+    if (form.gstRate.trim() === "") errs.gstRate = "GST rate is required";
+    else if (!Number.isFinite(rate) || rate < 0 || rate > 28)
+      errs.gstRate = "GST rate must be between 0 and 28";
+
     setFormErrors(errs);
     return Object.keys(errs).length === 0;
   };
 
-  const handleCreateHsn = async () => {
-    if (!validateNewHsn()) return;
+  const handleSave = async () => {
+    if (!validate()) return;
     setSaving(true);
+    const body = {
+      code: form.code.trim(),
+      description: form.description.trim(),
+      gstRate: Number(form.gstRate),
+    };
+
     try {
-      const res = await api.post("/hsncode", {
-        code: newCode.trim(),
-        description: newDescription.trim(),
-        gstRate: parseFloat(newGstRate),
-      });
-      const created = unwrapDoc(res);
+      const res = editTarget
+        ? await api.put(`/hsncode/id/${editTarget._id}`, body)
+        : await api.post("/hsncode", body);
+      const saved = unwrapDoc(res);
+      if (!saved?._id) throw new Error("HSN code was not saved");
 
-      if (created && created.code) {
-        setHsnCodes((prev) => [...prev, created]);
-        onHsnSelect(created);
-        setNewCode("");
-        setNewDescription("");
-        setNewGstRate("");
-        setIsAddingNew(false);
-        setOpen(false);
-        toast.success("HSN code created and selected!");
-        return;
-      }
-
-      const listRes = await api.get("/hsncode");
-      const freshList = unwrapList(listRes);
-      setHsnCodes(freshList);
-      const matched = freshList.find((h) => h.code === newCode.trim());
-
-      if (matched) {
-        onHsnSelect(matched);
-        setNewCode("");
-        setNewDescription("");
-        setNewGstRate("");
-        setIsAddingNew(false);
-        setOpen(false);
-        toast.success("HSN code created and selected!");
-      } else {
-        toast.error(
-          "HSN code created but couldn't auto-select it. Please pick it from the list.",
+      if (editTarget) {
+        setHsnCodes((prev) =>
+          prev.map((h) => (h._id === saved._id ? saved : h)),
         );
+        const changed =
+          saved.code !== editTarget.code ||
+          Number(saved.gstRate) !== Number(editTarget.gstRate);
+        if (value === editTarget.code && changed) onHsnUpdate(saved);
+        toast.success("HSN code updated");
+        closeForm();
+      } else {
+        setHsnCodes((prev) => [...prev, saved]);
+        onHsnSelect(saved);
+        toast.success("HSN code created and selected!");
+        closeForm();
+        setOpen(false);
       }
-    } catch {
-      toast.error("Failed to create HSN code");
+    } catch (err) {
+      showApiError(toast, err, "Failed to save HSN code");
     } finally {
       setSaving(false);
     }
@@ -1079,7 +1076,13 @@ function HsnCodeSection({ value, gstRate, onHsnSelect }) {
   return (
     <div>
       <Label>HSN/SAC Code</Label>
-      <Popover open={open} onOpenChange={setOpen}>
+      <Popover
+        open={open}
+        onOpenChange={(v) => {
+          setOpen(v);
+          if (!v) closeForm();
+        }}
+      >
         <PopoverTrigger asChild>
           <button
             type="button"
@@ -1102,12 +1105,12 @@ function HsnCodeSection({ value, gstRate, onHsnSelect }) {
           align="start"
           onKeyDown={handleListKeyDown}
         >
-          {!isAddingNew ? (
+          {!isFormOpen ? (
             <>
               <div className="p-2 border-b border-slate-100 flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setIsAddingNew(true)}
+                  onClick={() => openForm()}
                   className="flex-1 flex items-center gap-2 text-sm font-medium text-blue-600 hover:bg-blue-50 rounded-md px-2 py-2"
                 >
                   <Plus className="w-4 h-4" />
@@ -1116,7 +1119,10 @@ function HsnCodeSection({ value, gstRate, onHsnSelect }) {
                 {value && (
                   <button
                     type="button"
-                    onClick={handleClear}
+                    onClick={() => {
+                      onHsnSelect(null);
+                      setOpen(false);
+                    }}
                     className="text-xs text-slate-400 hover:text-red-500 px-2"
                   >
                     Clear
@@ -1148,38 +1154,50 @@ function HsnCodeSection({ value, gstRate, onHsnSelect }) {
                 ) : (
                   filtered.map((hsn, index) => {
                     const selected = value === hsn.code;
-                    const isHighlighted = highlightedIndex === index;
                     return (
                       <div
                         key={hsn._id}
                         ref={(el) => (itemRefs.current[index] = el)}
                         onClick={() => handleSelect(hsn)}
                         onMouseEnter={() => setHighlightedIndex(index)}
-                        className={`rounded-md px-2.5 py-2 cursor-pointer ${
+                        className={`flex items-center gap-2 rounded-md px-2.5 py-2 cursor-pointer ${
                           selected
                             ? "bg-blue-50"
-                            : isHighlighted
+                            : highlightedIndex === index
                               ? "bg-slate-100 ring-1 ring-blue-300"
-                              : "hover:bg-slate-50"
+                              : ""
                         }`}
                       >
-                        <div className="flex items-center justify-between">
-                          <span
-                            className={`text-sm font-medium ${
-                              selected ? "text-blue-700" : "text-slate-800"
-                            }`}
-                          >
-                            {hsn.code}
-                          </span>
-                          <span className="text-xs font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
-                            {hsn.gstRate}% GST
-                          </span>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between gap-2">
+                            <span
+                              className={`text-sm font-medium ${
+                                selected ? "text-blue-700" : "text-slate-800"
+                              }`}
+                            >
+                              {hsn.code}
+                            </span>
+                            <span className="text-xs font-semibold text-blue-600 bg-blue-50 px-2 py-0.5 rounded-full">
+                              {hsn.gstRate}% GST
+                            </span>
+                          </div>
+                          {hsn.description && (
+                            <p className="text-xs text-slate-400 truncate mt-0.5">
+                              {hsn.description}
+                            </p>
+                          )}
                         </div>
-                        {hsn.description && (
-                          <p className="text-xs text-slate-400 truncate mt-0.5">
-                            {hsn.description}
-                          </p>
-                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            openForm(hsn);
+                          }}
+                          className="p-1.5 shrink-0 rounded hover:bg-slate-200 text-slate-500"
+                          title="Edit HSN code"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
                       </div>
                     );
                   })
@@ -1190,12 +1208,12 @@ function HsnCodeSection({ value, gstRate, onHsnSelect }) {
             <div className="p-3 space-y-3">
               <div className="flex items-center justify-between">
                 <p className="text-sm font-semibold text-slate-800">
-                  Add HSN Code
+                  {editTarget ? "Edit HSN Code" : "Add HSN Code"}
                 </p>
                 <button
                   type="button"
-                  onClick={() => setIsAddingNew(false)}
-                  className="text-slate-400 hover:text-slate-600"
+                  onClick={closeForm}
+                  className="text-slate-400"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1204,8 +1222,8 @@ function HsnCodeSection({ value, gstRate, onHsnSelect }) {
               <div>
                 <Input
                   placeholder="HSN Code *"
-                  value={newCode}
-                  onChange={(e) => setNewCode(e.target.value)}
+                  value={form.code}
+                  onChange={(e) => setField("code", e.target.value)}
                   className="h-9"
                 />
                 {formErrors.code && (
@@ -1215,8 +1233,8 @@ function HsnCodeSection({ value, gstRate, onHsnSelect }) {
 
               <Input
                 placeholder="Description (optional)"
-                value={newDescription}
-                onChange={(e) => setNewDescription(e.target.value)}
+                value={form.description}
+                onChange={(e) => setField("description", e.target.value)}
                 className="h-9"
               />
 
@@ -1224,8 +1242,8 @@ function HsnCodeSection({ value, gstRate, onHsnSelect }) {
                 <Input
                   placeholder="GST Rate (%) *"
                   type="number"
-                  value={newGstRate}
-                  onChange={(e) => setNewGstRate(e.target.value)}
+                  value={form.gstRate}
+                  onChange={(e) => setField("gstRate", e.target.value)}
                   className="h-9"
                 />
                 {formErrors.gstRate && (
@@ -1235,40 +1253,35 @@ function HsnCodeSection({ value, gstRate, onHsnSelect }) {
                 )}
               </div>
 
-              <div>
-                <p className="text-xs font-medium text-slate-500 mb-1.5">
-                  Common GST Rates:
-                </p>
-                <div className="flex flex-wrap gap-1.5">
-                  {COMMON_GST_RATES.map((r) => (
-                    <button
-                      key={r}
-                      type="button"
-                      onClick={() => setNewGstRate(String(r))}
-                      className={`text-xs font-medium px-3 py-1 rounded-full border transition-colors ${
-                        newGstRate === String(r)
-                          ? "bg-blue-600 text-white border-blue-600"
-                          : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"
-                      }`}
-                    >
-                      {r}%
-                    </button>
-                  ))}
-                </div>
+              <div className="flex flex-wrap gap-1.5">
+                {COMMON_GST_RATES.map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    onClick={() => setField("gstRate", String(r))}
+                    className={`text-xs font-medium px-3 py-1 rounded-full border ${
+                      form.gstRate === String(r)
+                        ? "bg-blue-600 text-white border-blue-600"
+                        : "bg-white text-slate-600 border-slate-200"
+                    }`}
+                  >
+                    {r}%
+                  </button>
+                ))}
               </div>
 
               <Button
                 type="button"
                 className="w-full"
-                onClick={handleCreateHsn}
+                onClick={handleSave}
                 disabled={saving}
               >
                 {saving ? (
                   <Loader2 className="w-4 h-4 mr-2 animate-spin" />
                 ) : (
-                  <Plus className="w-4 h-4 mr-2" />
+                  <Check className="w-4 h-4 mr-2" />
                 )}
-                Create HSN Code
+                {editTarget ? "Update HSN Code" : "Create HSN Code"}
               </Button>
             </div>
           )}
@@ -2256,6 +2269,30 @@ export default function AddItemFormModal({
                     <HsnCodeSection
                       value={values.hsnCode}
                       gstRate={selectedTaxRate?.rate}
+                      onHsnUpdate={(hsn) => {
+                        const rate =
+                          Number(hsn.gstRate) > 0
+                            ? {
+                                rate: Number(hsn.gstRate),
+                                label: `${hsn.gstRate}% GST`,
+                              }
+                            : null;
+                        setFieldValue("hsnCode", hsn.code);
+                        setFieldValue(
+                          "batches",
+                          values.batches.map((r) =>
+                            r._id
+                              ? r
+                              : {
+                                  ...r,
+                                  gstRate: str(hsn.gstRate),
+                                  purchaseGstRate: str(hsn.gstRate),
+                                },
+                          ),
+                        );
+                        setSelectedTaxRate(rate);
+                        setSelectedPurchaseTaxRate(rate);
+                      }}
                       onHsnSelect={(hsn) => {
                         if (!hsn) {
                           setFieldValue("hsnCode", "");

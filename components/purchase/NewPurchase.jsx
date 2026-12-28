@@ -354,6 +354,7 @@ export default function PurchaseFlow() {
           previousQty: originalQty,
           // ✅ batch fields
           batchNo: item.batchNo || "",
+          selectedBatchNo: item.batchNo || "",
           mfgDate: toDateInput(item.mfgDate),
           expiryDate: toDateInput(item.expiryDate),
           barcode: item.barcode || "",
@@ -613,6 +614,12 @@ export default function PurchaseFlow() {
             gstAmount: Number(item.gstAmount.toFixed(2)),
             total: Number(item.total.toFixed(2)),
             batchNo: (item.batchNo || "").trim(),
+            ...(isEditMode &&
+            item.selectedBatchNo &&
+            (item.batchNo || "").trim() &&
+            item.batchNo.trim() !== item.selectedBatchNo
+              ? { renameFromBatchNo: item.selectedBatchNo }
+              : {}),
             mfgDate: normalizeDate(item.mfgDate),
             expiryDate: normalizeDate(item.expiryDate),
             barcode: (item.barcode || "").trim(),
