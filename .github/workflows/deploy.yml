@@ -41,6 +41,15 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
+      # Only the dependency stage is cached
+      - name: Build dependencies
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: deps
+          cache-from: type=gha,scope=deps
+          cache-to: type=gha,scope=deps,mode=max,ignore-error=true
+
       - name: Build and push image
         uses: docker/build-push-action@v6
         with:
@@ -56,7 +65,7 @@ jobs:
             NEXT_PUBLIC_FIREBASE_APP_ID=${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
             NEXT_PUBLIC_FIREBASE_VAPID_KEY=${{ secrets.NEXT_PUBLIC_FIREBASE_VAPID_KEY }}
             NEXT_DEPLOYMENT_ID=${{ github.sha }}
-          
+          cache-from: type=gha,scope=deps
 
   deploy:
     needs: build-and-push
