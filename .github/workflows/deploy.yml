@@ -17,12 +17,10 @@ env:
 jobs:
   build-and-push:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
-    outputs:
-      image_tag: ${{ steps.meta.outputs.tag }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -39,7 +37,6 @@ jobs:
         run: |
           IMAGE=$(echo "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}" | tr '[:upper:]' '[:lower:]')
           echo "tag=${IMAGE}:latest" >> "$GITHUB_OUTPUT"
-          echo "cache=${IMAGE}:buildcache" >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -59,8 +56,8 @@ jobs:
             NEXT_PUBLIC_FIREBASE_APP_ID=${{ secrets.NEXT_PUBLIC_FIREBASE_APP_ID }}
             NEXT_PUBLIC_FIREBASE_VAPID_KEY=${{ secrets.NEXT_PUBLIC_FIREBASE_VAPID_KEY }}
             NEXT_DEPLOYMENT_ID=${{ github.sha }}
-          cache-from: type=registry,ref=${{ steps.meta.outputs.cache }}
-          cache-to: type=registry,ref=${{ steps.meta.outputs.cache }},mode=max
+          cache-from: type=gha
+          cache-to: type=gha,mode=max,ignore-error=true
 
   deploy:
     needs: build-and-push
@@ -83,7 +80,6 @@ jobs:
             git reset --hard origin/main
             docker compose pull
             docker compose up -d --remove-orphans
-            # container recreate hole IP badle jay, nginx ke notun IP dite hobe
             docker exec nginx nginx -s reload
             docker image prune -f
 
