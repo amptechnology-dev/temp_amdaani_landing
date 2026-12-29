@@ -1,302 +1,110 @@
 import {
-  LayoutDashboard,
-  Package,
-  Users,
-  ShoppingCart,
-  Receipt,
-  Wallet,
-  FileText,
-  TrendingUp,
-  PackageSearch,
-  BarChart3,
-  FileBarChart,
-  PieChart,
-  Landmark,
-  UserCheck,
-  Building2,
-  CreditCard,
-  BookOpen,
-  MessageSquareHeart,
-  LifeBuoy,
-  ShieldCheck,
-  HandCoins,
-  ClipboardList,
-  Ban,
-  CalendarClock,
-  Layers,
-  Truck,
-  FileCheck2
+  LayoutDashboard, Package, Users, ShoppingCart, Receipt, Wallet, FileText,
+  TrendingUp, PackageSearch, BarChart3, FileBarChart, PieChart, Landmark,
+  UserCheck, Building2, CreditCard, BookOpen, MessageSquareHeart, LifeBuoy,
+  ShieldCheck, HandCoins, ClipboardList, CalendarClock, Truck, FileCheck2,
 } from "lucide-react";
 
-// -----------------------------------------
-// Reports sub-items (single source of truth)
-// hideForStaff: true  ->  role STAFF hole sidebar-e dekhabe na
-// feature: "xyz"      ->  plan-e oi feature na thakle locked dekhabe
-// requiresBatch: true ->  store-e batch tracking ON na thakle dekhabe na
-// -----------------------------------------
+const report = (key, title, slug, icon, extra = {}) => ({
+  key, title, icon, url: `/dashboard/reports/${slug}`, ...extra,
+});
+
 export const reportSubItems = [
-  {
-    title: "Sales Report",
-    url: "/dashboard/reports/sales",
-    icon: TrendingUp,
-    key: "sales",
-  },
-  {
-    title: "Product Report",
-    url: "/dashboard/reports/products",
-    icon: Package,
-    key: "products",
-  },
-  {
-    title: "Product Wise Sales",
-    url: "/dashboard/reports/product-wise-sales",
-    icon: BarChart3,
-    key: "productWiseSales",
-  },
-  {
-    title: "Expense Report",
-    url: "/dashboard/reports/expenses",
-    icon: Wallet,
-    key: "expenses",
-  },
-  {
-    title: "GST Report",
-    url: "/dashboard/reports/gst",
-    icon: FileBarChart,
-    key: "gst",
-  },
-  {
-    title: "Stock Report",
-    url: "/dashboard/reports/stock",
-    icon: PackageSearch,
-    key: "stock",
-    requiresStock: true,
-    feature: "stockManagement",
-  },
-  {
-    title: "Expiry Report",
-    url: "/dashboard/reports/expiry",
-    icon: CalendarClock,
-    key: "expiry",
-    requiresBatch: true,
-  },
-  {
-    title: "Profit & Loss Report",
-    url: "/dashboard/reports/profit-loss",
-    icon: PieChart,
-    key: "profitLoss",
-  },
-  {
-    title: "Purchase Report",
-    url: "/dashboard/reports/purchase",
-    icon: ShoppingCart,
-    key: "purchase",
-    requiresPurchaseOrder: true,
-    feature: "purchaseManagement",
-    hideForStaff: true,
-  },
-  {
-    title: "Creditors Report",
-    url: "/dashboard/reports/creditors",
-    icon: Landmark,
-    key: "creditors",
-  },
-  {
-    title: "Debtors Report",
-    url: "/dashboard/reports/debtors",
-    icon: UserCheck,
-    key: "debtors",
-  },
-  {
-    key: "due-collection-report",
-    title: "Due Collection Report",
-    url: "/dashboard/reports/due-collection-report",
-    icon: HandCoins,
-  },
-  {
-    key: "loading-sheet",
-    title: "Loading Sheet Report",
-    url: "/dashboard/reports/loading-sheet",
-    icon: Truck,
-    feature: "orders",
-  },
+  report("sales", "Sales Report", "sales", TrendingUp),
+  report("products", "Product Report", "products", Package),
+  report("productWiseSales", "Product Wise Sales", "product-wise-sales", BarChart3),
+  report("expenses", "Expense Report", "expenses", Wallet),
+  report("gst", "GST Report", "gst", FileBarChart),
+  report("stock", "Stock Report", "stock", PackageSearch, { requiresStock: true, feature: "stockManagement" }),
+  report("expiry", "Expiry Report", "expiry", CalendarClock, { requiresBatch: true }),
+  report("profitLoss", "Profit & Loss Report", "profit-loss", PieChart),
+  report("purchase", "Purchase Report", "purchase", ShoppingCart, { requiresPurchaseOrder: true, feature: "purchaseManagement", hideForStaff: true }),
+  report("creditors", "Creditors Report", "creditors", Landmark),
+  report("debtors", "Debtors Report", "debtors", UserCheck),
+  report("due-collection-report", "Due Collection Report", "due-collection-report", HandCoins),
+  report("loading-sheet", "Loading Sheet Report", "loading-sheet", Truck, { feature: "orders" }),
 ];
 
-// -----------------------------------------
-// Grouped sidebar sections (single source of truth)
-// -----------------------------------------
+const link = (title, path, icon, extra = {}) => ({
+  title, icon, url: `/dashboard${path}`, ...extra,
+});
+const purchaseOnly = { requiresPurchaseOrder: true, feature: "purchaseManagement", hideForStaff: true };
+const orders = { feature: "orders" };
+
 export const sections = [
   {
     label: "Menu",
-    items: [{ title: "Overview", url: "/dashboard", icon: LayoutDashboard }],
-  },
-  {
-    label: "Master",
     items: [
-      { title: "Items", url: "/dashboard/items", icon: Package },
+      link("Home", "", LayoutDashboard),
       {
-        title: "Vendors",
-        url: "/dashboard/vendors",
-        icon: Users,
-        requiresPurchaseOrder: true,
-        feature: "purchaseManagement",
-        hideForStaff: true,
-      },
-      { title: "Customers", url: "/dashboard/customers", icon: Users },
-    ],
-  },
-    {
-    label: "Billing & Other Expenses",
-    items: [
-      {
-        title: "Purchase",
-        url: "/dashboard/purchase",
-        icon: ShoppingCart,
-        requiresPurchaseOrder: true,
-        feature: "purchaseManagement",
-        hideForStaff: true,
+        title: "Sale", icon: Receipt,
+        children: [
+          link("Sale Invoices", "/sales", Receipt),
+          link("Quotation", "/quotations", FileText, orders),
+          link("Proforma Invoice", "/proforma", FileCheck2, orders),
+          link("Sales Order", "/orders", ClipboardList, orders),
+          link("Delivery Challan", "/challan", Truck),
+        ],
       },
       {
-        title: "Orders",
-        url: "/dashboard/orders",
-        icon: ClipboardList,
-        feature: "orders",
+        title: "Purchase", icon: ShoppingCart,
+        children: [link("Purchase Bill", "/purchase", ShoppingCart, purchaseOnly)],
       },
+      link("Expense", "/expenses", Wallet),
       {
-        title: "Quotations",
-        url: "/dashboard/quotations",
-        icon: FileText,
-        feature: "orders",
+        title: "Parties", icon: Users,
+        children: [
+          link("Customers", "/customers", Users),
+          link("Supplier", "/vendors", Truck, purchaseOnly),
+        ],
       },
-      {
-        title: "Proforma Invoice",
-        url: "/dashboard/proforma",
-        icon: FileCheck2,
-        feature: "orders",
-      },
-      { title: "Sales", url: "/dashboard/sales", icon: Receipt },
-      { title: "Challan", url: "/dashboard/challan", icon: Truck },
-      { title: "Other Expenses", url: "/dashboard/expenses", icon: Wallet },
-    ],
-  },
-  {
-    label: "Reports & Insights",
-    items: [
-      {
-        title: "All Transactions",
-        url: "/dashboard/transactions",
-        icon: FileText,
-      },
+      link("Items", "/items", Package),
+      link("All Transactions", "/transactions", FileText),
+      { title: "Reports", icon: FileBarChart, feature: "reports", children: reportSubItems },
     ],
   },
   {
     label: "Business Setup",
     items: [
-      { title: "Business Profile", url: "/dashboard/profile", icon: Building2 },
-      // NOTE: /dashboard/staff page tomar project-e thakte hobe.
-      // Na thakle ei item ta muche dao.
-      {
-        title: "Manage Staff",
-        url: "/dashboard/users",
-        icon: UserCheck,
-        feature: "manageStaff",
-        hideForStaff: true,
-      },
-      {
-        title: "Print Preference",
-        url: "/dashboard/print-preference",
-        icon: FileText,
-      },
+      link("Business Profile", "/profile", Building2),
+      link("Manage Staff", "/users", UserCheck, { feature: "manageStaff", hideForStaff: true }),
+      link("Print Preference", "/print-preference", FileText),
     ],
   },
-  {
-    label: "Subscriptions",
-    items: [
-      { title: "Plans & Pricing", url: "/dashboard/pricing", icon: CreditCard },
-    ],
-  },
+  { label: "Subscriptions", items: [link("Plans & Pricing", "/pricing", CreditCard)] },
   {
     label: "Resources",
     items: [
-      {
-        title: "Our Products",
-        url: "/dashboard/products",
-        icon: PackageSearch,
-      },
-      { title: "How to Use", url: "/dashboard/how-to-use", icon: BookOpen },
-      {
-        title: "Give Feedback",
-        url: "/dashboard/feedback",
-        icon: MessageSquareHeart,
-      },
+      link("Our Products", "/products", PackageSearch),
+      link("How to Use", "/how-to-use", BookOpen),
+      link("Give Feedback", "/feedback", MessageSquareHeart),
     ],
   },
   {
     label: "Support",
     items: [
-      { title: "Help & Support", url: "/dashboard/support", icon: LifeBuoy },
-      {
-        title: "Privacy Policy",
-        url: "/dashboard/privacy-policy",
-        icon: ShieldCheck,
-      },
+      link("Help & Support", "/support", LifeBuoy),
+      link("Privacy Policy", "/privacy-policy", ShieldCheck),
     ],
   },
 ];
 
-// isStaff / isBatchEnabled default false, tai jekhane pass kora hoy ni
-// (jemon purono call) segulo age-er moto-i kaj korbe.
-export function isItemVisible(
-  item,
-  {
-    isStockEnabled,
-    isPurchaseOrderEnabled,
-    isStaff = false,
-    isBatchEnabled = false,
-  },
-) {
+export const isPathActive = (pathname, url) =>
+  pathname === url || (url !== "/dashboard" && !!pathname?.startsWith(`${url}/`));
+
+export function isItemVisible(item, { isStockEnabled, isPurchaseOrderEnabled, isStaff = false, isBatchEnabled = false }) {
   if (item.requiresStock && !isStockEnabled) return false;
   if (item.requiresPurchaseOrder && !isPurchaseOrderEnabled) return false;
   if (item.requiresBatch && !isBatchEnabled) return false;
-  if (item.hideForStaff && isStaff) return false;
-  return true;
+  return !(item.hideForStaff && isStaff);
 }
 
-/**
- * Given the current pathname, resolve { title, parent } for the Topbar.
- * - Checks report sub-items first (more specific match).
- * - Falls back to top-level section items.
- * - Falls back to a formatted last URL segment if nothing matches.
- */
 export function getPageInfo(pathname) {
-  if (!pathname || pathname === "/dashboard") {
-    return { title: "Overview", parent: null };
+  if (!pathname || pathname === "/dashboard") return { title: "Overview", parent: null };
+  for (const item of sections.flatMap((s) => s.items)) {
+    const match = (item.children || [item]).find((i) => isPathActive(pathname, i.url));
+    if (match) return { title: match.title, parent: item.children ? item.title : null };
   }
-
-  // Longest-prefix match among report sub-items
-  const reportMatch = reportSubItems
-    .filter((item) => pathname.startsWith(item.url))
-    .sort((a, b) => b.url.length - a.url.length)[0];
-  if (reportMatch) {
-    return { title: reportMatch.title, parent: "Reports" };
-  }
-
-  // Longest-prefix match among top-level section items
-  const allItems = sections.flatMap((s) => s.items);
-  const match = allItems
-    .filter(
-      (item) => item.url !== "/dashboard" && pathname.startsWith(item.url),
-    )
-    .sort((a, b) => b.url.length - a.url.length)[0];
-  if (match) {
-    return { title: match.title, parent: null };
-  }
-
-  // Fallback: derive a readable title from the URL
-  const segments = pathname.split("/").filter(Boolean);
-  const last = segments[segments.length - 1] || "Dashboard";
-  const fallbackTitle = last
-    .replace(/-/g, " ")
-    .replace(/\b\w/g, (c) => c.toUpperCase());
-  return { title: fallbackTitle, parent: null };
+  const last = pathname.split("/").filter(Boolean).pop() || "Dashboard";
+  return { title: last.replace(/-/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()), parent: null };
 }
