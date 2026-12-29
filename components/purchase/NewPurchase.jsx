@@ -259,7 +259,7 @@ export default function PurchaseFlow() {
 
   const fetchAllProducts = async () => {
     try {
-      const res = await api.get("/product?page=1&limit=100");
+      const res = await api.get("/product?page=1&limit=1000");
       setAllProducts(res?.data?.docs || []);
     } catch {
       toast.error("Failed to load products");
@@ -272,8 +272,7 @@ export default function PurchaseFlow() {
   }, []);
 
   useEffect(() => {
-    if (!isEditMode || allProducts.length === 0 || cartItems.length === 0)
-      return;
+    return;
     setCartItems((prev) =>
       prev.map((item) => {
         if (allProducts.some((p) => p._id === item.product)) return item;
@@ -354,7 +353,11 @@ export default function PurchaseFlow() {
           previousQty: originalQty,
           // ✅ batch fields
           batchNo: item.batchNo || "",
-          selectedBatchNo: item.batchNo || "",
+          originalProduct: item.product ? String(item.product) : null,
+          originalBatchNo: item.batchNo || "",
+          originalMfgDate: toDateInput(item.mfgDate),
+          originalExpiryDate: toDateInput(item.expiryDate),
+          originalMrp: Number(item.mrp ?? 0),
           mfgDate: toDateInput(item.mfgDate),
           expiryDate: toDateInput(item.expiryDate),
           barcode: item.barcode || "",
@@ -400,48 +403,108 @@ export default function PurchaseFlow() {
 
   const handleBackToList = () => setStep("list");
 
+  const productValues = (product) => {
+    const type = product.purchaseDiscountType || "amount";
+    return {
+      product: String(product._id),
+      name: product.name,
+      type: product.type || "product",
+      costPrice: Number(product.costPrice || 0),
+      purchaseDiscount: Number(
+        (type === "percentage"
+          ? product.purchaseDiscountPercentage
+          : product.purchaseDiscount) || 0,
+      ),
+      purchaseDiscountType: type,
+      gstRate: Number(product.purchaseGstRate ?? product.gstRate ?? 0),
+      isPurchaseTaxInclusive: Boolean(product.isPurchaseTaxInclusive),
+      unit: product.unit || "Piece",
+      hsn: product.hsn || "",
+      mrp: Number(product.mrp || 0),
+      barcode: product.barcodes?.[0] || "",
+    };
+  };
+
+  const newLine = (values) => ({
+    _id: `line-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    product: null,
+    name: "",
+    type: "product",
+    category: "",
+    unit: "Piece",
+    hsn: "",
+    costPrice: 0,
+    purchaseDiscount: 0,
+    purchaseDiscountType: "amount",
+    gstRate: 0,
+    isPurchaseTaxInclusive: false,
+    mrp: 0,
+    barcode: "",
+    qty: 1,
+    batchNo: "",
+    mfgDate: "",
+    expiryDate: "",
+    ...values,
+  });
+
   const addToCart = (product) => {
     setCartItems((prev) => {
-      const pid = String(product._id);
-      const same = prev.filter((p) => String(p.product ?? p._id) === pid);
+      const same = prev.filter((p) => p.product === String(product._id));
       if (same.length) {
-        // same product again → +1 on its latest line
         const target = same[same.length - 1];
         return prev.map((p) =>
           p._id === target._id ? { ...p, qty: p.qty + 1 } : p,
         );
       }
-
-      const purchaseDiscountType = product.purchaseDiscountType || "amount";
-      const purchaseDiscountDisplayValue =
-        purchaseDiscountType === "percentage"
-          ? Number(product.purchaseDiscountPercentage || 0)
-          : Number(product.purchaseDiscount || 0);
-
-      return [
-        ...prev,
-        {
-          _id: pid,
-          product: pid,
-          name: product.name,
-          type: product.type || "product",
-          costPrice: Number(product.costPrice || 0),
-          purchaseDiscount: purchaseDiscountDisplayValue,
-          purchaseDiscountType,
-          gstRate: Number(product.purchaseGstRate ?? product.gstRate ?? 0),
-          isPurchaseTaxInclusive: Boolean(product.isPurchaseTaxInclusive),
-          unit: product.unit || "PCS",
-          hsn: product.hsn || "",
-          mrp: Number(product.mrp || 0),
-          qty: 1,
-          batchNo: "", // blank thakbe, user type korbe / existing batch pick korbe / auto generate hobe
-          mfgDate: "",
-          expiryDate: "",
-          barcode: product.barcodes?.[0] || "",
-        },
-      ];
+      return [...prev, newLine(productValues(product))];
     });
     hasUserEditedPaid.current = false;
+  };
+
+  const addNewLine = (name, extra = {}) => {
+    setCartItems((prev) => [...prev, newLine({ name, ...extra })]);
+    hasUserEditedPaid.current = false;
+  };
+
+  const bindLineProduct = (lineId, product) => {
+    setCartItems((prev) =>
+      prev.map((line) => {
+        if (line._id !== lineId) return line;
+        if (line.product === String(product._id)) {
+          return { ...line, name: product.name };
+        }
+        const v = productValues(product);
+        // Edit mode correction keeps the prices saved on this purchase
+        const next = line.originalProduct
+          ? {
+              product: v.product,
+              name: v.name,
+              type: v.type,
+              unit: v.unit,
+              hsn: v.hsn,
+              barcode: v.barcode,
+            }
+          : v;
+        return { ...line, ...next, isExistingBatch: false };
+      }),
+    );
+    if (!isEditMode) hasUserEditedPaid.current = false;
+  };
+
+  const typeLineName = (lineId, name) => {
+    setCartItems((prev) =>
+      prev.map((line) =>
+        line._id === lineId
+          ? {
+              ...line,
+              name,
+              product: null,
+              barcode: line.product ? "" : line.barcode,
+              isExistingBatch: false,
+            }
+          : line,
+      ),
+    );
   };
 
   const addToCartSmart = async (product) => {
@@ -460,6 +523,11 @@ export default function PurchaseFlow() {
         qty: 1,
         previousQty: 0,
         batchNo: "",
+        originalBatchNo: "",
+        originalMfgDate: "",
+        originalExpiryDate: "",
+        originalMrp: undefined,
+        isExistingBatch: false,
         barcodeAsBatch: false,
         mfgDate: "",
         expiryDate: "",
@@ -520,18 +588,20 @@ export default function PurchaseFlow() {
       return null;
     }
 
-    const isValidObjectId = (id) => /^[0-9a-fA-F]{24}$/.test(String(id || ""));
-    const invalidItems = invoiceCalculations.computedItems.filter(
-      (item) =>
-        !isValidObjectId(item.product) ||
-        !Number.isFinite(item.qty) ||
-        item.qty <= 0,
-    );
-    if (invalidItems.length > 0) {
-      toast.error(
-        `"${invalidItems[0].name}" ekhon ar valid product hishebe pawa jacche na. Item ta remove kore abar add korun.`,
-      );
-      return null;
+    for (const item of invoiceCalculations.computedItems) {
+      const label = item.name?.trim();
+      let error = "";
+      if (!label) error = "Product name is required";
+      else if (!(Number(item.qty) > 0))
+        error = `${label}: quantity is required`;
+      else if (!item.product && !(Number(item.saleSellingPrice) > 0))
+        error = `${label}: selling price is required for a new product`;
+      else if (!item.product && isMrpEnabled && !(Number(item.mrp) > 0))
+        error = `${label}: MRP is required`;
+      if (error) {
+        toast.error(error);
+        return null;
+      }
     }
 
     if (isBatchEnabled) {
@@ -596,8 +666,13 @@ export default function PurchaseFlow() {
               : rawDiscountInput;
 
           return {
-            product: item.product,
-            name: item.name,
+            product: item.product || null,
+            name: item.name.trim(),
+            itemType: item.type || "product",
+            category: item.category || null,
+            ...(item.originalProduct && item.product !== item.originalProduct
+              ? { replacedProductId: item.originalProduct }
+              : {}),
             hsn: item.hsn || "",
             unit: item.unit || "PCS",
             mrp: Number(item.mrp) || 0,
@@ -615,15 +690,17 @@ export default function PurchaseFlow() {
             total: Number(item.total.toFixed(2)),
             batchNo: (item.batchNo || "").trim(),
             ...(isEditMode &&
-            item.selectedBatchNo &&
+            !item.isExistingBatch &&
+            item.product === item.originalProduct &&
+            item.originalBatchNo &&
             (item.batchNo || "").trim() &&
-            item.batchNo.trim() !== item.selectedBatchNo
-              ? { renameFromBatchNo: item.selectedBatchNo }
+            item.batchNo.trim() !== item.originalBatchNo
+              ? { renameFromBatchNo: item.originalBatchNo }
               : {}),
             mfgDate: normalizeDate(item.mfgDate),
             expiryDate: normalizeDate(item.expiryDate),
             barcode: (item.barcode || "").trim(),
-            ...(isBatchEnabled && !item.isExistingBatch
+            ...((isBatchEnabled && !item.isExistingBatch) || !item.product
               ? {
                   saleSellingPrice: toNum(item.saleSellingPrice),
                   saleGstRate: toNum(item.saleGstRate),
@@ -742,6 +819,9 @@ export default function PurchaseFlow() {
       cartItems={invoiceCalculations.computedItems}
       products={allProducts}
       addToCart={addToCartSmart}
+      addNewLine={addNewLine}
+      bindLineProduct={bindLineProduct}
+      typeLineName={typeLineName}
       setAllProducts={setAllProducts}
       onBack={handleBackToList}
       onPurchaseModalClose={handlePurchaseModalClose}

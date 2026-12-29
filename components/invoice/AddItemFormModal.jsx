@@ -527,7 +527,7 @@ const getValidationSchema = (isMrpEnabled) => {
 // =========================================================
 // Category inline creator
 // =========================================================
-function CategorySection({ value, onChange }) {
+export function CategorySection({ value, onChange }) {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
@@ -1291,7 +1291,7 @@ function HsnCodeSection({ value, gstRate, onHsnSelect, onHsnUpdate }) {
   );
 }
 
-function UnitSection({ value, onChange }) {
+export function UnitSection({ value, onChange }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [highlightedIndex, setHighlightedIndex] = useState(0);

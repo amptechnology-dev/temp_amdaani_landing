@@ -36,37 +36,37 @@ export default function CarouselSlider() {
   const timerRef = useRef(null);
 
   // Fetch active promo banners from backend; fall back silently on error
-  useEffect(() => {
-    let mounted = true;
-    (async () => {
-      try {
-        const res = await api.get("/banners/active");
-        if (
-          mounted &&
-          res?.success &&
-          Array.isArray(res.data) &&
-          res.data.length > 0
-        ) {
-          setSlides(
-            res.data.map((b, i) => ({
-              id: b._id || `banner-${i}`,
-              title: b.title,
-              subtitle: b.subtitle || b.description,
-              image: b.imageUrl,
-              ctaLabel: b.ctaLabel || "Learn More",
-              ctaUrl: b.ctaUrl || "#",
-            })),
-          );
-        }
-      } catch (err) {
-        // Silent fallback — ads are non-critical, never block the dashboard
-        console.warn("Falling back to default ads:", err.message);
-      }
-    })();
-    return () => {
-      mounted = false;
-    };
-  }, []);
+  // useEffect(() => {
+  //   let mounted = true;
+  //   (async () => {
+  //     try {
+  //       const res = await api.get("/banners/active");
+  //       if (
+  //         mounted &&
+  //         res?.success &&
+  //         Array.isArray(res.data) &&
+  //         res.data.length > 0
+  //       ) {
+  //         setSlides(
+  //           res.data.map((b, i) => ({
+  //             id: b._id || `banner-${i}`,
+  //             title: b.title,
+  //             subtitle: b.subtitle || b.description,
+  //             image: b.imageUrl,
+  //             ctaLabel: b.ctaLabel || "Learn More",
+  //             ctaUrl: b.ctaUrl || "#",
+  //           })),
+  //         );
+  //       }
+  //     } catch (err) {
+  //       // Silent fallback — ads are non-critical, never block the dashboard
+  //       console.warn("Falling back to default ads:", err.message);
+  //     }
+  //   })();
+  //   return () => {
+  //     mounted = false;
+  //   };
+  // }, []);
 
   const goTo = useCallback(
     (index) => {

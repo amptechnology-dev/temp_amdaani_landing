@@ -3,14 +3,12 @@
 import { useState, useEffect, useRef } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  Bell,
   Sun,
   Moon,
   User,
   ChevronDown,
   LogOut,
   Settings,
-  Users,
   History,
   ArrowLeftRight,
 } from "lucide-react";
@@ -25,11 +23,12 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { getPageInfo } from "../../src/lib/navigation";
-// Path adjust koro: StoreDialogs.jsx jekhane ache sekhan theke import hobe
 import {
   SwitchStoreDialog,
   CreateStoreDialog,
 } from "../../src/components/StoreDialogs";
+import { usePushNotifications } from "../../src/hooks/usePushNotifications";
+import NotificationMenu from "./NotificationMenu";
 
 export default function Topbar({ theme, pageTitle }) {
   const { theme: currentTheme, toggleTheme } = useTheme();
@@ -37,14 +36,11 @@ export default function Topbar({ theme, pageTitle }) {
   const router = useRouter();
   const pathname = usePathname();
 
-  // Resolve title/parent dynamically from the current route.
-  // If a `pageTitle` prop is explicitly passed, it takes priority (manual override).
+  // Resolve title/parent from the current route. The pageTitle prop takes priority.
   const { title: derivedTitle, parent } = getPageInfo(pathname);
   const activeTitle = pageTitle || derivedTitle;
 
   const [showUserMenu, setShowUserMenu] = useState(false);
-  const [notifications, setNotifications] = useState([]);
-  const [showNotifications, setShowNotifications] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
   // Store dialogs
@@ -52,15 +48,12 @@ export default function Topbar({ theme, pageTitle }) {
   const [createOpen, setCreateOpen] = useState(false);
 
   const userMenuRef = useRef(null);
-  const notifRef = useRef(null);
+  const push = usePushNotifications(user?.store?._id || user?.store);
 
   useEffect(() => {
     function handleClickOutside(e) {
       if (userMenuRef.current && !userMenuRef.current.contains(e.target)) {
         setShowUserMenu(false);
-      }
-      if (notifRef.current && !notifRef.current.contains(e.target)) {
-        setShowNotifications(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
@@ -82,11 +75,14 @@ export default function Topbar({ theme, pageTitle }) {
     setShowUserMenu(false);
     setLoggingOut(true);
     try {
+      await push.disable();
       await logout();
     } finally {
       setLoggingOut(false);
     }
   };
+
+  const menuItemClass = `w-[calc(100%-8px)] flex items-center gap-2.5 text-left px-3.5 py-2 rounded-lg mx-1 hover:${theme.surfaceVariant} ${theme.text} text-[13px] font-medium transition-colors cursor-pointer`;
 
   return (
     <>
@@ -114,7 +110,6 @@ export default function Topbar({ theme, pageTitle }) {
                     </BreadcrumbLink>
                   </BreadcrumbItem>
 
-                  {/* Optional middle crumb, e.g. "Reports" for report sub-pages */}
                   {parent && (
                     <>
                       <BreadcrumbSeparator />
@@ -169,51 +164,7 @@ export default function Topbar({ theme, pageTitle }) {
             </button>
 
             {/* Notifications */}
-            <div className="relative" ref={notifRef}>
-              <button
-                onClick={() => setShowNotifications((v) => !v)}
-                className={`p-2 rounded-lg border ${theme.outline} ${theme.buttonTertiary} relative transition-colors cursor-pointer`}
-                aria-label="Notifications"
-              >
-                <Bell size={18} className={theme.text} />
-                {notifications.length > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 bg-red-500 text-white text-[10px] font-bold rounded-full flex items-center justify-center ring-2 ring-white">
-                    {notifications.length}
-                  </span>
-                )}
-              </button>
-
-              {showNotifications && (
-                <div
-                  className={`absolute right-0 mt-2 w-80 ${theme.card} rounded-xl shadow-xl border ${theme.outline} py-2 z-50`}
-                >
-                  <div
-                    className={`px-4 py-2.5 border-b ${theme.outline} flex items-center justify-between`}
-                  >
-                    <h3 className={`${theme.text} font-semibold text-[13.5px]`}>
-                      Notifications
-                    </h3>
-                    {notifications.length > 0 && (
-                      <span className="text-[11px] font-medium text-blue-600 cursor-pointer">
-                        Mark all read
-                      </span>
-                    )}
-                  </div>
-                  {notifications.length === 0 ? (
-                    <div className="px-4 py-10 text-center">
-                      <Bell size={22} className="mx-auto mb-2 text-slate-300" />
-                      <p className={`${theme.textSecondary} text-[13px]`}>
-                        No new notifications
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="max-h-96 overflow-y-auto">
-                      {/* Notification items would go here */}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
+            <NotificationMenu theme={theme} {...push} />
 
             {/* Settings */}
             <button
@@ -263,34 +214,32 @@ export default function Topbar({ theme, pageTitle }) {
                       {user?.email || ""}
                     </p>
                   </div>
+
                   <button
                     onClick={handleProfileClick}
-                    className={`w-[calc(100%-8px)] flex items-center gap-2.5 text-left px-3.5 py-2 rounded-lg mx-1 hover:${theme.surfaceVariant} ${theme.text} text-[13px] font-medium transition-colors cursor-pointer`}
+                    className={menuItemClass}
                   >
                     <User size={15} className={theme.textSecondary} />
                     Profile
                   </button>
 
-                  {/* STAFF-er jonno Manage Staff ar Login Activities hide */}
+                  {/* Login activities are hidden for staff */}
                   {!isStaff && (
-                    <>
-                      <button
-                        onClick={() => {
-                          setShowUserMenu(false);
-                          router.push("/dashboard/user-activity");
-                        }}
-                        className={`w-[calc(100%-8px)] flex items-center gap-2.5 text-left px-3.5 py-2 rounded-lg mx-1 hover:${theme.surfaceVariant} ${theme.text} text-[13px] font-medium transition-colors cursor-pointer`}
-                      >
-                        <History size={15} className={theme.textSecondary} />
-                        Login Activities
-                      </button>
-                    </>
+                    <button
+                      onClick={() => {
+                        setShowUserMenu(false);
+                        router.push("/dashboard/user-activity");
+                      }}
+                      className={menuItemClass}
+                    >
+                      <History size={15} className={theme.textSecondary} />
+                      Login Activities
+                    </button>
                   )}
 
-                  {/* Switch Store */}
                   <button
                     onClick={handleSwitchStoreClick}
-                    className={`w-[calc(100%-8px)] flex items-center gap-2.5 text-left px-3.5 py-2 rounded-lg mx-1 hover:${theme.surfaceVariant} ${theme.text} text-[13px] font-medium transition-colors cursor-pointer`}
+                    className={menuItemClass}
                   >
                     <ArrowLeftRight size={15} className={theme.textSecondary} />
                     Switch Store
@@ -314,7 +263,7 @@ export default function Topbar({ theme, pageTitle }) {
         </div>
       </header>
 
-      {/* Dialogs: header-er baire, sibling hishebe */}
+      {/* Dialogs are siblings of the header */}
       <SwitchStoreDialog
         open={switchOpen}
         onClose={() => setSwitchOpen(false)}

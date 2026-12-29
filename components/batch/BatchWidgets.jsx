@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import JsBarcode from "jsbarcode";
 import { toast } from "sonner";
 import { ScanBarcode, Wand2, Printer } from "lucide-react";
@@ -256,6 +257,7 @@ export function BarcodeScanInput({ onScan, placeholder = "Scan barcode…" }) {
 export function BatchSelect({ productId, value, onChange }) {
   const [batches, setBatches] = useState([]);
   const [loading, setLoading] = useState(false);
+  const { isStockEnabled } = useAuth();
 
   useEffect(() => {
     if (!isValidObjectId(productId)) return;
@@ -345,5 +347,220 @@ export function ExistingBatchPicker({ productId, value, onPick }) {
         </option>
       ))}
     </select>
+  );
+}
+
+/* ---------- Purchase: typeable batch no with existing batch suggestions ---------- */
+export function BatchNoSuggestInput({
+  value,
+  productId,
+  renameFrom = "",
+  onType,
+  onSelect,
+}) {
+  const [batches, setBatches] = useState([]);
+  const [open, setOpen] = useState(false);
+  const [filtering, setFiltering] = useState(false);
+  const [active, setActive] = useState(-1);
+  const [pos, setPos] = useState({ top: 0, left: 0, width: 0 });
+  const [busy, setBusy] = useState(false);
+  const inputRef = useRef(null);
+  const typedRef = useRef(false);
+  const { isStockEnabled } = useAuth();
+
+  useEffect(() => {
+    setBatches([]);
+    if (!isValidObjectId(productId)) return;
+    let alive = true;
+    api
+      .get(`/batch/product/${productId}`, { params: { all: "true" } })
+      .then((res) => alive && setBatches(res?.data || []))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [productId]);
+
+  const typed = (value || "").trim();
+  const query = typed.toLowerCase();
+
+  const exact =
+    batches.find((b) => b.batchNo === typed) ||
+    batches.find((b) => b.batchNo.toLowerCase() === query);
+
+  const suggestions = filtering
+    ? batches.filter((b) => b.batchNo.toLowerCase().startsWith(query))
+    : batches;
+
+  const showList =
+    open && filtering && Boolean(query) && suggestions.length > 0;
+  const invalid = Boolean(typed) && !isValidBatchNo(typed);
+  const willRename = Boolean(renameFrom && typed && !exact);
+
+  // Portal + fixed position, so the table's overflow does not clip the list
+  useEffect(() => {
+    if (!open) return;
+    const update = () => {
+      const r = inputRef.current?.getBoundingClientRect();
+      if (r) {
+        setPos({
+          top: r.bottom + 4,
+          left: r.left,
+          width: Math.max(r.width, 240),
+        });
+      }
+    };
+    update();
+    window.addEventListener("scroll", update, true);
+    window.addEventListener("resize", update);
+    return () => {
+      window.removeEventListener("scroll", update, true);
+      window.removeEventListener("resize", update);
+    };
+  }, [open]);
+
+  const type = (v) => {
+    typedRef.current = true;
+    setFiltering(true);
+    setOpen(true);
+    setActive(-1);
+    onType(v);
+  };
+
+  const select = (batch) => {
+    if (batch.isExpired && batch.batchNo !== value) return;
+    typedRef.current = false;
+    setOpen(false);
+    setActive(-1);
+    onSelect(batch);
+  };
+
+  const handleBlur = () => {
+    setOpen(false);
+    // Full batch number typed by hand is treated as selected
+    if (typedRef.current && exact) onSelect(exact);
+    typedRef.current = false;
+  };
+
+  const handleKeyDown = (e) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (showList && suggestions[active]) select(suggestions[active]);
+      else setOpen(false);
+      return;
+    }
+    if (e.key === "Escape") return setOpen(false);
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+
+    e.preventDefault();
+    if (!showList) return setOpen(true);
+    const step = e.key === "ArrowDown" ? 1 : -1;
+    setActive((i) => {
+      if (i < 0) return step === 1 ? 0 : suggestions.length - 1;
+      return (i + step + suggestions.length) % suggestions.length;
+    });
+  };
+
+  const generate = async () => {
+    try {
+      setBusy(true);
+      const q = isValidObjectId(productId) ? `?productId=${productId}` : "";
+      const res = await api.get(`/batch/generate-batch-no${q}`);
+      const no = res?.data?.batchNo;
+      if (!no) throw new Error("no batch no");
+      typedRef.current = false;
+      onType(no);
+    } catch {
+      toast.error("Could not generate batch number");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="min-w-0">
+      <div className="flex items-center gap-1.5">
+        <input
+          ref={inputRef}
+          value={value || ""}
+          onChange={(e) => type(e.target.value)}
+          onFocus={() => {
+            setFiltering(false);
+            setActive(-1);
+          }}
+          onBlur={handleBlur}
+          onKeyDown={handleKeyDown}
+          placeholder="Type batch no"
+          maxLength={50}
+          autoComplete="off"
+          className={`h-8 w-48 min-w-0 px-2 text-xs border rounded-md bg-white focus:outline-none focus:ring-1 ${
+            invalid
+              ? "border-red-400 focus:ring-red-400"
+              : "border-slate-200 focus:ring-blue-500"
+          }`}
+        />
+        <button
+          type="button"
+          onClick={generate}
+          disabled={busy}
+          title="Generate batch number"
+          className="w-8 h-8 shrink-0 flex items-center justify-center rounded-md border border-slate-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50"
+        >
+          <Wand2 className="w-3.5 h-3.5" />
+        </button>
+      </div>
+
+      {/* {invalid ? (
+        <p className="text-[10.5px] text-red-500 mt-0.5">
+          {BATCH_NO_FORMAT_MSG}
+        </p>
+      ) : willRename ? (
+        <p className="text-[10px] font-medium text-amber-600 mt-0.5">
+          {renameFrom} will be renamed to {typed}
+        </p>
+      ) : typed ? (
+        <p
+          className={`text-[10px] font-medium mt-0.5 ${
+            exact ? "text-blue-600" : "text-emerald-600"
+          }`}
+        >
+          {exact ? "Existing batch" : "New batch"}
+        </p>
+      ) : null} */}
+
+      {showList &&
+        createPortal(
+          <div
+            style={{ position: "fixed", ...pos, zIndex: 9999 }}
+            className="max-h-52 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-xl"
+          >
+            {suggestions.map((b, i) => (
+              <button
+                key={b._id}
+                type="button"
+                ref={(el) => {
+                  if (i === active) el?.scrollIntoView({ block: "nearest" });
+                }}
+                onMouseDown={(e) => e.preventDefault()}
+                onMouseEnter={() => setActive(i)}
+                onClick={() => select(b)}
+                className={`w-full px-3 py-1.5 text-left border-b border-slate-50 last:border-0 ${
+                  i === active ? "bg-blue-50" : "bg-white"
+                } ${b.isExpired ? "opacity-50 cursor-not-allowed" : ""}`}
+              >
+                <span className="block text-xs font-semibold text-slate-800">
+                  {b.batchNo}
+                </span>
+                <span className="block text-[10px] text-slate-400">
+                  {isStockEnabled ? `Qty ${b.quantity}` : ""}
+                  {b.expiryDate ? ` · Exp ${formatDate(b.expiryDate)}` : ""}
+                  {b.isExpired ? " (expired)" : ""}
+                </span>
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
+    </div>
   );
 }
