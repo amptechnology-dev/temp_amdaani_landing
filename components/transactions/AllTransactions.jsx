@@ -1,4 +1,4 @@
-// components/dashboard/AllTransactions.jsx
+// components/transactions/AllTransactions.jsx
 "use client";
 
 import { useState, useMemo } from "react";
@@ -69,6 +69,21 @@ const TAB_FILTERS = [
   { key: "expenses", label: "Expenses" },
 ];
 
+const PAGE_META = {
+  all: {
+    title: "All Transactions",
+    subtitle: "Payments received from customers, paid to vendors & expenses",
+  },
+  customers: {
+    title: "Payment In",
+    subtitle: "Payments received from customers",
+  },
+  vendors: {
+    title: "Payment Out",
+    subtitle: "Payments paid to vendors",
+  },
+};
+
 // Local-timezone YYYY-MM-DD (toISOString UTC dhore, IST te raat/bhor e date ek din pichhiye jay)
 const toLocalYMD = (d) => {
   const pad = (n) => String(n).padStart(2, "0");
@@ -122,6 +137,10 @@ const formatAmount = (amount) =>
 
 const openInPrintWindow = (html) => {
   const w = window.open("", "_blank");
+  if (!w) {
+    toast.error("Popup blocked. Please allow popups to print.");
+    return;
+  }
   w.document.open();
   w.document.write(html);
   w.document.close();
@@ -385,11 +404,17 @@ const fetchStoreData = async () => {
   return res?.data || {};
 };
 
-export default function AllTransactionsPage() {
+// fixedTab: "customers" = Payment In, "vendors" = Payment Out, undefined = All Transactions
+export default function AllTransactionsPage({ fixedTab }) {
   const { theme } = useTheme();
   const currentTheme = themeConfig[theme];
 
-  const [activeTab, setActiveTab] = useState("customers");
+  const meta = PAGE_META[fixedTab || "all"];
+  const showCustomers = !fixedTab || fixedTab === "customers";
+  const showVendors = !fixedTab || fixedTab === "vendors";
+  const showExpenses = !fixedTab;
+
+  const [activeTab, setActiveTab] = useState(fixedTab || "customers");
 
   const [customerSearch, setCustomerSearch] = useState("");
   const [customerFilter, setCustomerFilter] = useState("month");
@@ -431,6 +456,7 @@ export default function AllTransactionsPage() {
     queryKey: ["customer-payments", { filter: customerFilter }],
     queryFn: fetchCustomerPayments,
     staleTime: 20000,
+    enabled: showCustomers,
   });
 
   const {
@@ -441,6 +467,7 @@ export default function AllTransactionsPage() {
     queryKey: ["vendor-payments", { filter: vendorFilter }],
     queryFn: fetchVendorPayments,
     staleTime: 20000,
+    enabled: showVendors,
   });
 
   const {
@@ -451,6 +478,7 @@ export default function AllTransactionsPage() {
     queryKey: ["all-transactions-expenses"],
     queryFn: fetchExpenses,
     staleTime: 20000,
+    enabled: showExpenses,
   });
 
   const customerPayments = customerData ?? [];
@@ -606,13 +634,14 @@ export default function AllTransactionsPage() {
     setPage(1);
   };
 
+  // refetch() "enabled: false" mane na, tai show* check dorkar
   const refreshData = async () => {
     setIsRefreshing(true);
     try {
       await Promise.all([
-        refetchCustomers(),
-        refetchVendors(),
-        refetchExpenses(),
+        showCustomers && refetchCustomers(),
+        showVendors && refetchVendors(),
+        showExpenses && refetchExpenses(),
       ]);
     } finally {
       setTimeout(() => setIsRefreshing(false), 500);
@@ -803,8 +832,8 @@ export default function AllTransactionsPage() {
     }
   };
 
-  // Combined chip list: tab chips + date chips (Expenses-page pattern)
-  const chips = [...TAB_FILTERS, ...DATE_FILTERS];
+  // Payment In / Out page e sudhu date chips, All Transactions e tab + date
+  const chips = fixedTab ? DATE_FILTERS : [...TAB_FILTERS, ...DATE_FILTERS];
 
   const isChipActive = (chip) => {
     const isTabChip = TAB_FILTERS.some((f) => f.key === chip.key);
@@ -821,16 +850,46 @@ export default function AllTransactionsPage() {
     }
   };
 
+  const summaryCards = [
+    {
+      key: "customers",
+      label: `Received (${customerCount})`,
+      total: customerTotal,
+      busy: customerLoading,
+      Icon: ArrowDownCircle,
+      bg: "bg-blue-50",
+      color: "text-blue-600",
+    },
+    {
+      key: "vendors",
+      label: `Paid (${vendorCount})`,
+      total: vendorTotal,
+      busy: vendorLoading,
+      Icon: ArrowUpCircle,
+      bg: "bg-red-50",
+      color: "text-red-600",
+    },
+    {
+      key: "expenses",
+      label: `Expenses (${expenseCount})`,
+      total: expenseTotal,
+      busy: expenseLoading,
+      Icon: Wallet,
+      bg: "bg-rose-50",
+      color: "text-rose-600",
+    },
+  ].filter((c) => !fixedTab || c.key === fixedTab);
+
   return (
     <div className={`min-h-screen p-3 md:p-4 ${currentTheme.background}`}>
       {/* Header — compact */}
       <div className="flex items-center justify-between mb-3">
         <div>
           <h1 className={`text-xl md:text-2xl font-bold ${currentTheme.text}`}>
-            All Transactions
+            {meta.title}
           </h1>
           <p className={`text-sm ${currentTheme.textSecondary}`}>
-            Payments received from customers, paid to vendors & expenses
+            {meta.subtitle}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -850,46 +909,31 @@ export default function AllTransactionsPage() {
       </div>
 
       {/* Summary strip — compact single row */}
-      <div className="grid grid-cols-3 gap-2 mb-3">
-        <div className="bg-white rounded-lg border border-slate-200 px-3 py-2.5 flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-blue-50 flex items-center justify-center shrink-0">
-            <ArrowDownCircle className="w-4 h-4 text-blue-600" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs text-slate-400 leading-tight">
-              Received ({customerCount})
-            </p>
-            <p className="text-base font-bold text-blue-600 leading-tight">
-              {customerLoading ? "…" : formatAmount(customerTotal)}
-            </p>
-          </div>
-        </div>
-        <div className="bg-white rounded-lg border border-slate-200 px-3 py-2.5 flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-red-50 flex items-center justify-center shrink-0">
-            <ArrowUpCircle className="w-4 h-4 text-red-600" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs text-slate-400 leading-tight">
-              Paid ({vendorCount})
-            </p>
-            <p className="text-base font-bold text-red-600 leading-tight">
-              {vendorLoading ? "…" : formatAmount(vendorTotal)}
-            </p>
-          </div>
-        </div>
-        <div className="bg-white rounded-lg border border-slate-200 px-3 py-2.5 flex items-center gap-2.5">
-          <div className="w-8 h-8 rounded-lg bg-rose-50 flex items-center justify-center shrink-0">
-            <Wallet className="w-4 h-4 text-rose-600" />
-          </div>
-          <div className="min-w-0">
-            <p className="text-xs text-slate-400 leading-tight">
-              Expenses ({expenseCount})
-            </p>
-            <p className="text-base font-bold text-rose-600 leading-tight">
-              {expenseLoading ? "…" : formatAmount(expenseTotal)}
-            </p>
-          </div>
-        </div>
+      <div
+        className={`grid gap-2 mb-3 ${
+          fixedTab ? "grid-cols-1 sm:max-w-xs" : "grid-cols-3"
+        }`}
+      >
+        {summaryCards.map(
+          ({ key, label, total, busy, Icon, bg, color }) => (
+            <div
+              key={key}
+              className="bg-white rounded-lg border border-slate-200 px-3 py-2.5 flex items-center gap-2.5"
+            >
+              <div
+                className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${bg}`}
+              >
+                <Icon className={`w-4 h-4 ${color}`} />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs text-slate-400 leading-tight">{label}</p>
+                <p className={`text-base font-bold leading-tight ${color}`}>
+                  {busy ? "…" : formatAmount(total)}
+                </p>
+              </div>
+            </div>
+          ),
+        )}
       </div>
 
       {/* Search + limit — compact single row */}
@@ -930,7 +974,7 @@ export default function AllTransactionsPage() {
         </Select>
       </div>
 
-      {/* Filter chips — tab + date combined */}
+      {/* Filter chips */}
       <div className="flex gap-2 overflow-x-auto pb-1 mb-3 no-scrollbar">
         {chips.map((chip) => {
           const active = isChipActive(chip);
