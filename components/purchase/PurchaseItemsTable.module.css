@@ -1,0 +1,153 @@
+.sheet, .addBar {
+  font-family: "Roboto Condensed Variable", "Arial Narrow", sans-serif;
+  color: #111;
+}
+.sheet {
+  container-type: inline-size;
+  border: 1px solid #ccd6e5;
+  border-radius: 12px;
+}
+.sheet table {
+  table-layout: fixed;
+  font-size: clamp(9px, .98cqw, 18px);
+  font-weight: 600;
+  line-height: 1.15;
+  color: #101010;
+  letter-spacing: -.025em;
+}
+.sheet table thead { background: linear-gradient(#0066c8, #005aba); }
+.sheet table thead th {
+  position: relative;
+  user-select: none;
+  min-width: 0;
+  height: 3.85em;
+  padding: .25em .12em;
+  font-size: 1.04em;
+  font-weight: 750;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+  border-color: #ffffff65;
+}
+.sheet th .divider {
+  position: absolute;
+  inset: 0 -5px 0 auto;
+  width: 10px;
+  z-index: 3;
+  cursor: col-resize;
+  touch-action: none;
+  display: grid;
+  place-items: center;
+}
+.divider::after {
+  content: "";
+  width: 4px;
+  height: 14px;
+  border-inline: 1px solid #ffffffb0;
+  background: #075bb5;
+}
+.divider:is(:hover, :focus-visible, :active)::after {
+  height: 100%;
+  background: white;
+  box-shadow: 0 0 4px #0052ad;
+}
+.sheet table th[colspan] { height: 2.3em; background: #004fa9; }
+.sheet th svg { width: 1.35em; height: 1.35em; margin: 0 auto .45em; stroke-width: 2.8; }
+.sheet th span { color: #ff3727; }
+.sheet th:first-child[rowspan] { border-top-left-radius: 11px; }
+.sheet th:last-child[rowspan] { border-top-right-radius: 11px; }
+.sheet tbody tr:last-child td:first-child { border-bottom-left-radius: 11px; }
+.sheet tbody tr:last-child td:last-child { border-bottom-right-radius: 11px; }
+.sheet table tbody td {
+  padding: 7px .16em;
+  height: auto;
+  border-color: #d2dbea;
+  overflow-wrap: anywhere;
+}
+.sheet td :is(input, select, button, p, span) {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  letter-spacing: inherit;
+}
+.sheet td :is(input, select, button, p) {
+  height: 2.35em;
+  padding: 0 .15em;
+  border-radius: .5em;
+}
+.sheet td :is(input, select, p) {
+  width: 100%;
+  text-align: center;
+  border: 1px solid #ced8e7;
+  background: linear-gradient(white,#fafbfd);
+  box-shadow: 0 1px 2px #132b5010;
+}
+.sheet td p { line-height: 2.35em; }
+.sheet td div { min-width: 0; gap: 0; }
+.sheet td .itemName textarea {
+  display: block;
+  text-align: left;
+  padding: .2em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: 1em;
+  font-weight: 700;
+  line-height: 1.25;
+}
+.sheet td[aria-label="Item Name"] div { margin-top: 0; }
+.sheet td[aria-label="Item Name"] div span { font-size: .86em; }
+.sheet td select[aria-label="Tax type"] {
+  padding-inline: 0;
+  background: #fff9df;
+  border-color: #ffce55;
+  font-size: .96em;
+}
+.sheet td:is([aria-label="Barcode"],[aria-label="Batch No"],[aria-label$="Disc."],[aria-label="Sell Discount"]) > div:has(input) {
+  border: 1px solid #ced8e7;
+  border-radius: .5em;
+  background: linear-gradient(white,#fafbfd);
+}
+.sheet td:is([aria-label="Barcode"],[aria-label="Batch No"],[aria-label$="Disc."],[aria-label="Sell Discount"]) :is(input,button) {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  height: 2.2em;
+  padding: 0;
+}
+.sheet td button:not([aria-expanded]) { width: 1.45em; }
+.sheet td button svg { width: 1.2em; height: 1.2em; margin: auto; stroke-width: 2.4; }
+.sheet td button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sheet td[aria-label="Barcode"] input { font-size: .9em; }
+.sheet td[aria-label="Batch No"] button { color: #111; }
+.sheet td[aria-label="Action"] div { justify-content: center; }
+.sheet td[aria-label="Action"] button svg { width: 1.55em; height: 1.55em; }
+.sheet td[aria-label="Action"] button { color: #ff121e; }
+.sheet table td[aria-label="Total"] { font-size: 1.4em; font-weight: 900; color: #003eff; white-space: normal; }
+.sheet td input[type="date"] { font-size: .94em; }
+.sheet td input[type="date"]::-webkit-calendar-picker-indicator { margin: 0; padding: 0; }
+.sheet td input:focus, .sheet td select:focus {
+  position: relative;
+  z-index: 2;
+  outline: 2px solid #3883ff;
+}
+.addBar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 4px 0;
+  padding: 9px 14px;
+  border: 1px dashed #4285ff;
+  border-radius: 11px;
+  background: linear-gradient(110deg,#edf6ff,#e8f3ff);
+}
+.addBar > button {
+  font: 800 16px/1 "Roboto Condensed Variable", sans-serif;
+  border-color: #124cff;
+  color: #003cff;
+  padding: 7px 17px;
+  background: linear-gradient(white,#edf6ff);
+}
+.addBar > button svg { width: 18px; height: 18px; stroke-width: 2.5; }
+.search { position: absolute; width: 1px; opacity: 0; pointer-events: none; }
+.search:focus-within { position: static; opacity: 1; pointer-events: auto; flex: 1 1 200px; max-width: 440px; }
+.search input { min-width: 0; }

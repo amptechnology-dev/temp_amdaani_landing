@@ -11,7 +11,7 @@ export default function DashboardLayout({ children }) {
   const currentTheme = themeConfig[theme];
 
   return (
-    <SidebarProvider>
+    <SidebarProvider style={{ "--sidebar-width": "9.5rem" }}>
       <div className={`min-h-screen flex w-full ${currentTheme.background}`}>
         {/* LEFT SIDEBAR */}
         <AppSidebar />

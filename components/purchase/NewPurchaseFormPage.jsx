@@ -8,7 +8,7 @@ import {
   User,
   Calendar,
   Hash,
-  ShoppingBag,
+  ShoppingCart,
   Truck,
   Sparkles,
   Trash2,
@@ -1264,7 +1264,7 @@ export default function NewPurchaseFormPage({
 
   return (
     <div className="min-h-screen bg-slate-50 overflow-x-hidden w-full max-w-full min-w-0">
-      <div className="max-w-6xl mx-auto p-4 sm:p-6 space-y-5 min-w-0">
+      <div className="w-full px-1.5 py-2 space-y-2.5 min-w-0">
         {/* Header */}
         <div className="relative bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
           <div className="h-1 w-full bg-gradient-to-r from-blue-600 via-blue-500 to-indigo-500" />
@@ -1491,31 +1491,27 @@ export default function NewPurchaseFormPage({
         </Card>
 
         {/* Items */}
-        <Card className="rounded-2xl border-slate-200 shadow-sm overflow-hidden">
-          <CardHeader className="bg-gradient-to-r from-blue-50 to-transparent border-b border-slate-100 py-3 px-4">
-            <CardTitle className="flex items-center justify-between text-base font-semibold text-slate-700">
-              <span className="flex items-center gap-2.5">
-                <span className="w-7 h-7 rounded-lg bg-blue-600 flex items-center justify-center shadow-sm shadow-blue-200">
-                  <ShoppingBag className="w-3.5 h-3.5 text-white" />
-                </span>
-                Items
-                {cartItems.length > 0 && (
-                  <Badge className="ml-1 bg-blue-600 hover:bg-blue-600 text-xs">
-                    {formatQty(invoiceCalculations.totalQuantity)} qty
-                  </Badge>
-                )}
+        <Card className="min-w-0 rounded-2xl border-slate-200 shadow-sm overflow-hidden">
+          <CardHeader className="mx-2 mt-2 rounded-xl border border-blue-200 bg-gradient-to-b from-white to-blue-50 py-3 px-4">
+            <CardTitle className="flex flex-wrap items-center justify-between gap-3 text-base font-bold text-blue-950">
+              <span className="flex items-center gap-2">
+                <ShoppingCart className="size-5 text-blue-800" /> Purchase Entry
+                <Badge className="bg-blue-100 text-blue-800 hover:bg-blue-100">
+                  {formatQty(invoiceCalculations.totalQuantity)} qty
+                </Badge>
               </span>
-              <div className="flex items-center gap-2">
-                {isBarcodeEnabled && (
-                  <div className="w-56">
-                    <BarcodeScanInput onScan={handleScan} />
-                  </div>
-                )}
+              {isBarcodeEnabled && (
+                <div className="w-56 max-w-full"><BarcodeScanInput onScan={handleScan} /></div>
+              )}
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium tabular-nums">
+                <span>Taxable: &#8377;{invoiceCalculations.subtotal.toFixed(2)}</span>
+                <span>GST: &#8377;{invoiceCalculations.totalTax.toFixed(2)}</span>
+                <strong className="border-l border-blue-200 pl-4 text-base text-blue-700">Grand Total: &#8377;{grandTotal.toFixed(2)}</strong>
               </div>
             </CardTitle>
           </CardHeader>
 
-          <CardContent className="p-0 overflow-x-auto w-full min-w-0 no-scrollbar">
+          <CardContent className="p-0 w-full min-w-0">
             <PurchaseItemsTable
               items={cartItems}
               products={products}
