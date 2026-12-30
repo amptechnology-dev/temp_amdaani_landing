@@ -24,6 +24,8 @@ import {
   CalendarClock,
   Truck,
   FileCheck2,
+  ArrowDownToLine,
+  ArrowUpFromLine
 } from "lucide-react";
 
 const report = (key, title, slug, icon, extra = {}) => ({
@@ -98,6 +100,7 @@ export const sections = [
           link("Proforma Invoice", "/proforma", FileCheck2, orders),
           link("Sales Order", "/orders", ClipboardList, orders),
           link("Delivery Challan", "/challan", Truck),
+          link("Sales Return", "/sales-return", ArrowDownToLine),
           link("Payment In", "/payment-in", HandCoins),
         ],
       },
@@ -106,6 +109,7 @@ export const sections = [
         icon: ShoppingCart,
         children: [
           link("Purchase Bill", "/purchase", ShoppingCart, purchaseOnly),
+          link("Purchase Return", "/purchase-return", ArrowUpFromLine, purchaseOnly),
           link("Payment Out", "/payment-out", Wallet, purchaseOnly),
         ],
       },

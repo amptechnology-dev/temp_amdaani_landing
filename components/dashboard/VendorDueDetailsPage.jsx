@@ -455,6 +455,11 @@ export default function VendorDueDetailsPage() {
                         </td>
                         <td className="px-4 py-2.5 text-right text-slate-700 whitespace-nowrap">
                           {formatCurrency(invoice.grandTotal)}
+                          {invoice.returnedAmount > 0 && (
+                            <p className="text-[10px] text-red-600">
+                              Returned {formatCurrency(invoice.returnedAmount)}
+                            </p>
+                          )}
                         </td>
                         <td className="px-4 py-2.5 text-right font-medium text-blue-600 whitespace-nowrap">
                           {formatCurrency(invoice.amountPaid)}

@@ -177,9 +177,7 @@ export function useUSBThermalPrinter() {
 
   const print = useCallback(async (escposString) => {
     if (!globalPort || !globalPort.writable) {
-      throw new Error(
-        "Printer connected nei. Age 'Connect Printer' e click korun.",
-      );
+      throw new Error("Printer connected nei. Click 'Connect Printer' first.");
     }
     const bytes = toPrinterBytes(escposString);
     const writer = globalPort.writable.getWriter();

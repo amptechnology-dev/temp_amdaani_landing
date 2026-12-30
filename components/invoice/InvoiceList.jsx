@@ -26,7 +26,7 @@ import {
   ChefHat,
   Wallet,
   Truck,
-  FileCheck
+  FileCheck,
 } from "lucide-react";
 
 import api from "../../utils/api";
@@ -75,7 +75,9 @@ import ChallanDialog from "./ChallanDialog";
 import EwayBillDialog from "./EwayBillDialog";
 
 const isLocked = (inv) =>
-  Boolean(inv?.isEditLocked) || Number(inv?.dueCollectedAmount) > 0;
+  Boolean(inv?.isEditLocked) ||
+  Number(inv?.dueCollectedAmount) > 0 ||
+  Number(inv?.returnedAmount) > 0;
 
 const statusStyles = {
   paid: "bg-green-600 text-white",
@@ -349,7 +351,7 @@ export default function InvoiceListPage({
       const effectiveStoredata = buildEffectiveStoredata(doc, liveStore);
 
       setActivePreviewStatus((doc.status || "active").toLowerCase());
-      setActivePreviewLocked(isLocked(doc));
+      setActivePreviewLocked(isLocked(doc) || isLocked(inv));
       setActivePreviewEway(doc.ewayBill || null);
 
       const rawItems = doc.items || doc.cartItems || [];
@@ -539,6 +541,8 @@ export default function InvoiceListPage({
         discountTotal,
         roundOff,
         grandTotal,
+        returnedAmount: doc.returnedAmount,
+        refundedAmount: doc.refundedAmount,
         ewayBill: doc.ewayBill || null,
       };
 
@@ -679,7 +683,7 @@ export default function InvoiceListPage({
 
   const handleGenerateKOT = async () => {
     if (!isPrinterConnected) {
-      toast.error("Age 'Connect Printer' e click korun");
+      toast.error("Click 'Connect Printer' first");
       return;
     }
     const payload = thermalPayloadRef.current;
@@ -691,7 +695,7 @@ export default function InvoiceListPage({
       setIsKOTPrinting(true);
       const kot = await generateKOTESCPOS(payload, THERMAL_PAPER_WIDTH_MM);
       await sendToPrinter(kot);
-      toast.success("KOT is sending printer-e");
+      toast.success("KOT sent to printer");
     } catch (err) {
       console.error("KOT print error:", err);
       toast.error(err.message || "KOT print failed");
@@ -705,7 +709,7 @@ export default function InvoiceListPage({
       await connectPrinter();
       toast.success("Printer connected successfully");
     } catch (err) {
-      toast.error(err.message || "Printer connect korte problem hoyeche");
+      toast.error(err.message || "Failed to connect printer");
     }
   };
 
@@ -714,13 +718,13 @@ export default function InvoiceListPage({
       await selectNewPort();
       toast.success("Printer changed successfully");
     } catch (err) {
-      toast.error(err.message || "Printer change korte problem hoyeche");
+      toast.error(err.message || "Failed to change printer");
     }
   };
 
   const handleUSBThermalPrint = async () => {
     if (!isPrinterConnected) {
-      toast.error("Age 'Connect Printer' e click korun");
+      toast.error("Click 'Connect Printer' first");
       return;
     }
     const payload = thermalPayloadRef.current;
@@ -735,7 +739,7 @@ export default function InvoiceListPage({
         THERMAL_PAPER_WIDTH_MM,
       );
       await sendToPrinter(receipt);
-      toast.success("Print is sending printer-e");
+      toast.success("Bill sent to printer");
     } catch (err) {
       console.error("USB print error:", err);
       toast.error(err.message || "USB print failed");
@@ -815,7 +819,7 @@ export default function InvoiceListPage({
       toast.success("Invoice PDF download successfully");
     } catch (err) {
       console.error("Download error:", err);
-      toast.error("PDF download korte problem hoyeche");
+      toast.error("Failed to download PDF");
     } finally {
       setIsDownloading(false);
     }
@@ -828,7 +832,7 @@ export default function InvoiceListPage({
     );
 
     if (!phoneDigits) {
-      toast.error("Ei bill-e customer-er phone number pawa jayni");
+      toast.error("Customer phone number not found on this bill");
       return;
     }
 
@@ -874,7 +878,7 @@ export default function InvoiceListPage({
     } catch (err) {
       if (err?.name !== "AbortError") {
         console.error("WhatsApp share error:", err);
-        toast.error("WhatsApp-e pathano failed");
+        toast.error("Failed to share on WhatsApp");
       }
     } finally {
       setSendingWhatsApp(false);
@@ -1188,6 +1192,11 @@ export default function InvoiceListPage({
                       <span className="text-blue-600 font-bold text-sm">
                         ₹{Number(inv.grandTotal || 0).toFixed(2)}
                       </span>
+                      {inv.returnedAmount > 0 && (
+                        <p className="text-[10px] text-red-600">
+                          Returned ₹{inv.returnedAmount.toFixed(2)}
+                        </p>
+                      )}
                     </td>
 
                     <td
@@ -1241,7 +1250,7 @@ export default function InvoiceListPage({
                         </div>
                         {isLocked(inv) && (
                           <span className="text-[10px] leading-tight text-slate-400">
-                            Partial payment started
+                            Payment or return exists
                           </span>
                         )}
                       </div>
@@ -1335,7 +1344,7 @@ export default function InvoiceListPage({
                 </Button>
                 {activePreviewLocked && (
                   <span className="text-[10px] leading-tight text-slate-400 mt-0.5">
-                    Partial payment started
+                    Payment or return exists
                   </span>
                 )}
               </div>

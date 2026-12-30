@@ -129,11 +129,7 @@ const GST_RATE_OPTIONS = COMMON_GST_RATES.map((r) => ({
 const isValidObjectId = (id) => /^[0-9a-fA-F]{24}$/.test(String(id || ""));
 
 const newKey = () => Math.random().toString(36).slice(2);
-const makeBatchNo = () => {
-  const d = new Date();
-  const stamp = `${String(d.getFullYear()).slice(2)}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
-  return `B${stamp}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-};
+
 const str = (v) => (v === undefined || v === null ? "" : String(v));
 
 const emptyBatchRow = (defaults = {}) => ({
@@ -222,6 +218,166 @@ function GstSelect({ value, onChange, className }) {
   );
 }
 
+const toRate = (v) =>
+  v === "" ? null : { rate: Number(v), label: `${v}% GST` };
+
+const taxOption = (inclusive) => (inclusive ? TAX_OPTIONS[0] : TAX_OPTIONS[1]);
+
+// One batch only: looks like a normal price entry
+function SingleBatchFields({ row, update, productId, isMrpEnabled, onAdd }) {
+  const set = (patch) => update(row._key, patch);
+  const subTitle =
+    "text-[11px] font-bold tracking-wide text-slate-400 uppercase";
+
+  const input = (key, label, placeholder, extra = {}) => (
+    <div>
+      <Label>{label}</Label>
+      <Input
+        type="number"
+        value={row[key]}
+        onChange={(e) => set({ [key]: e.target.value })}
+        placeholder={placeholder}
+        className="mt-0.5 h-9"
+        {...extra}
+      />
+    </div>
+  );
+
+  const priceInput = (key, label, placeholder, inclusiveKey) => (
+    <div>
+      <Label>{label}</Label>
+      <div className="flex gap-2 mt-0.5">
+        <Input
+          type="number"
+          value={row[key]}
+          onChange={(e) => set({ [key]: e.target.value })}
+          placeholder={placeholder}
+          className="flex-1 h-9"
+        />
+        <TaxOptionSection
+          value={taxOption(row[inclusiveKey])}
+          onChange={(o) => set({ [inclusiveKey]: o.id === "with_tax" })}
+        />
+      </div>
+    </div>
+  );
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center gap-2 text-slate-700 font-semibold text-sm pt-0.5">
+        <IndianRupee className="w-3.5 h-3.5 text-blue-600" />
+        Price
+      </div>
+      <Separator className="!my-0.5" />
+
+      <p className={subTitle}>Purchase</p>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        {priceInput(
+          "purchasePrice",
+          "Purchase Price (optional)",
+          "Enter purchase price",
+          "isPurchaseTaxInclusive",
+        )}
+        <TaxRateSection
+          value={toRate(row.purchaseGstRate)}
+          onChange={(o) => set({ purchaseGstRate: String(o.rate) })}
+        />
+      </div>
+
+      <Separator className="!my-1" />
+
+      <p className={subTitle}>Sales</p>
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        {priceInput(
+          "sellingPrice",
+          "Sales Price *",
+          "Enter sales price",
+          "isTaxInclusive",
+        )}
+        <TaxRateSection
+          value={toRate(row.gstRate)}
+          onChange={(o) => set({ gstRate: String(o.rate) })}
+        />
+        <div>
+          <Label>Discount</Label>
+          <div className="flex gap-2 mt-0.5">
+            <Input
+              type="number"
+              value={row.discountValue}
+              onChange={(e) => set({ discountValue: e.target.value })}
+              placeholder="0"
+              className="flex-1 h-9"
+            />
+            <button
+              type="button"
+              onClick={() =>
+                set({
+                  discountType:
+                    row.discountType === "amount" ? "percentage" : "amount",
+                })
+              }
+              className="w-9 h-9 shrink-0 rounded-full border border-slate-200 bg-slate-100 text-slate-700 font-bold hover:bg-slate-200"
+            >
+              {row.discountType === "percentage" ? "%" : "₹"}
+            </button>
+          </div>
+        </div>
+        {isMrpEnabled && input("mrp", "MRP *", "Enter MRP")}
+      </div>
+
+      <Separator className="!my-1" />
+
+      <p className={subTitle}>Stock</p>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        {input("quantity", "Opening Stock Qty", "Quantity", {
+          disabled: Boolean(row._id) && !row.isOpening,
+        })}
+        <div>
+          <Label>Batch No (optional)</Label>
+          <div className="mt-0.5">
+            <BatchNoField
+              compact
+              value={row.batchNo}
+              productId={productId}
+              onChange={(v) => set({ batchNo: v })}
+            />
+          </div>
+        </div>
+        <div>
+          <Label>Mfg Date</Label>
+          <Input
+            type="date"
+            value={row.mfgDate}
+            onChange={(e) => set({ mfgDate: e.target.value })}
+            className="mt-0.5 h-9"
+          />
+        </div>
+        <div>
+          <Label>Expiry Date</Label>
+          <Input
+            type="date"
+            value={row.expiryDate}
+            min={row.mfgDate || undefined}
+            onChange={(e) => set({ expiryDate: e.target.value })}
+            className="mt-0.5 h-9"
+          />
+        </div>
+      </div>
+
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        onClick={onAdd}
+        className="gap-1"
+      >
+        <Plus className="w-3.5 h-3.5" />
+        Add Batch
+      </Button>
+    </div>
+  );
+}
+
 function BatchRowsSection({ rows, onChange, productId, isMrpEnabled, onAdd }) {
   const [expanded, setExpanded] = useState({});
   const hasFocus = rows.some((r) => r.isFocused);
@@ -254,6 +410,18 @@ function BatchRowsSection({ rows, onChange, productId, isMrpEnabled, onAdd }) {
       />
     </div>
   );
+
+  if (rows.length === 1) {
+    return (
+      <SingleBatchFields
+        row={rows[0]}
+        update={update}
+        productId={productId}
+        isMrpEnabled={isMrpEnabled}
+        onAdd={onAdd}
+      />
+    );
+  }
 
   return (
     <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-2.5 space-y-2">
@@ -1829,9 +1997,7 @@ export default function AddItemFormModal({
         openingStock: "",
         openingStockValue: "",
         barcode: initialBarcode,
-        batches: isBatchEnabled
-          ? [emptyBatchRow({ batchNo: makeBatchNo() })]
-          : [],
+        batches: isBatchEnabled ? [emptyBatchRow()] : [],
       };
     }
 
@@ -2015,7 +2181,9 @@ export default function AddItemFormModal({
         else if (Number(r.quantity) < 0) error = "Quantity cannot be negative";
 
         if (error) {
-          toast.error(`Batch ${i + 1}: ${error}`);
+          toast.error(
+            batchRows.length > 1 ? `Batch ${i + 1}: ${error}` : error,
+          );
           setSubmitting(false);
           return;
         }

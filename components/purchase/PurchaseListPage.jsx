@@ -562,7 +562,7 @@ export default function PurchaseListPage({
       toast.success("Purchase PDF download successfully");
     } catch (err) {
       console.error("Download error:", err);
-      toast.error("PDF download korte problem hoyeche");
+      toast.error("Failed to download PDF");
     } finally {
       setIsDownloading(false);
     }
@@ -575,7 +575,7 @@ export default function PurchaseListPage({
     );
 
     if (!phoneDigits) {
-      toast.error("Ei bill-e vendor-er phone number pawa jayni");
+      toast.error("Vendor phone number not found on this bill");
       return;
     }
 
@@ -603,9 +603,7 @@ export default function PurchaseListPage({
       }
 
       downloadBlob(blob, filename);
-      toast.success(
-        "Purchase PDF download hoyeche — WhatsApp-e attach kore dao",
-      );
+      toast.success("PDF downloaded. Attach it in WhatsApp.");
       window.open(
         `https://wa.me/${waNumber}?text=${encodeURIComponent(message)}`,
         "_blank",
@@ -613,7 +611,7 @@ export default function PurchaseListPage({
     } catch (err) {
       if (err?.name !== "AbortError") {
         console.error("WhatsApp share error:", err);
-        toast.error("WhatsApp-e pathano failed");
+        toast.error("Failed to share on WhatsApp");
       }
     } finally {
       setSendingWhatsApp(false);
@@ -650,16 +648,20 @@ export default function PurchaseListPage({
     if (!activePreviewId) return;
     try {
       setIsCancelling(true);
-      await api.put(`/purchase/status/${activePreviewId}`, {
+      const res = await api.put(`/purchase/status/${activePreviewId}`, {
         status: "cancelled",
       });
+      if (res?.success === false) throw res;
       toast.success("Purchase cancelled successfully");
       setShowCancelConfirm(false);
       setPreviewOpen(false);
       await fetchPurchases();
     } catch (err) {
-      console.error("Cancel purchase failed:", err);
-      toast.error("Failed to cancel purchase");
+      toast.error(
+        err?.response?.data?.message ||
+          err?.message ||
+          "Failed to cancel purchase",
+      );
     } finally {
       setIsCancelling(false);
     }
@@ -880,6 +882,11 @@ export default function PurchaseListPage({
                       <span className="text-blue-600 font-semibold text-sm">
                         ₹{Number(p.grandTotal || 0).toLocaleString("en-IN")}
                       </span>
+                      {p.returnedAmount > 0 && (
+                        <p className="text-[10px] text-red-600">
+                          Returned ₹{p.returnedAmount.toFixed(2)}
+                        </p>
+                      )}
                     </td>
 
                     <td

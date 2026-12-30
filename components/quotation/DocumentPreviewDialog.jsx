@@ -103,7 +103,7 @@ export default function DocumentPreviewDialog({
     } catch (err) {
       if (err?.name !== "AbortError") {
         console.error("WhatsApp share error:", err);
-        toast.error("WhatsApp-e pathano failed");
+        toast.error("Failed to share on WhatsApp");
       }
     } finally {
       setSending(false);
