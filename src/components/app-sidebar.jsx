@@ -55,16 +55,16 @@ export function AppSidebar(props) {
 
   return (
     <Sidebar collapsible="icon" {...props} className="border-r border-slate-200 bg-white">
-      <SidebarHeader className="border-b border-slate-200 px-3 py-3">
+      <SidebarHeader className="border-b border-slate-200 px-3 py-3 md:px-2">
         <div className="flex items-center gap-2.5 group-data-[collapsible=icon]:justify-center">
           <div className="relative w-9 h-9 shrink-0 rounded-xl ring-1 ring-slate-200 overflow-hidden">
             <Image src="/images/Tapplogo.png" alt="AMDAANI logo" fill sizes="36px" className="object-contain p-1" priority />
           </div>
-          <span className="font-black text-lg text-slate-900 group-data-[collapsible=icon]:hidden">AMDAANI</span>
+          <span className="font-black text-lg md:text-base text-slate-900 group-data-[collapsible=icon]:hidden">AMDAANI</span>
         </div>
       </SidebarHeader>
 
-      <SidebarContent className="px-2 py-2 gap-0">
+      <SidebarContent className="px-2 md:px-1 py-2 gap-0">
         {sections.map((section) => (
           <SidebarGroup key={section.label} className="p-0 py-1">
             <SidebarGroupLabel className="h-6 text-[10px] font-bold uppercase tracking-wider text-slate-400">
@@ -83,7 +83,7 @@ export function AppSidebar(props) {
                     <SidebarMenuButton
                       tooltip={item.title}
                       onClick={() => (children ? toggle(item) : go(item))}
-                      className={`h-9 rounded-lg text-[13px] font-semibold cursor-pointer ${
+                      className={`h-9 rounded-lg text-[13px] md:text-xs md:gap-1 md:px-1 font-semibold cursor-pointer ${
                         active
                           ? "bg-blue-600 text-white hover:bg-blue-600 hover:text-white"
                           : "text-slate-700 hover:bg-slate-100"
@@ -101,7 +101,7 @@ export function AppSidebar(props) {
                     </SidebarMenuButton>
 
                     {open && (
-                      <SidebarMenuSub className="mr-0 pr-0 gap-0.5">
+                      <SidebarMenuSub className="mr-0 pr-0 gap-0.5 md:ml-2 md:pl-1">
                         {children.map((child) => (
                           <SidebarMenuSubItem key={child.url}>
                             <SidebarMenuSubButton

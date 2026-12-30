@@ -100,6 +100,7 @@ export function BarcodeField({
   onChange,
   productName = "",
   compact = false,
+  showPrint = true,
 }) {
   const [busy, setBusy] = useState(false);
 
@@ -138,7 +139,7 @@ export function BarcodeField({
         >
           <Wand2 className="w-3.5 h-3.5" />
         </button>
-        {value && (
+        {showPrint && value && (
           <button
             type="button"
             onClick={() => printBarcodeLabel(value, productName)}
@@ -352,6 +353,7 @@ export function ExistingBatchPicker({ productId, value, onPick }) {
 
 /* ---------- Purchase: typeable batch no with existing batch suggestions ---------- */
 export function BatchNoSuggestInput({
+  GenerateIcon = Wand2,
   value,
   productId,
   renameFrom = "",
@@ -506,7 +508,7 @@ export function BatchNoSuggestInput({
           title="Generate batch number"
           className="w-8 h-8 shrink-0 flex items-center justify-center rounded-md border border-slate-200 text-blue-600 hover:bg-blue-50 disabled:opacity-50"
         >
-          <Wand2 className="w-3.5 h-3.5" />
+          <GenerateIcon className="w-3.5 h-3.5" />
         </button>
       </div>
 
