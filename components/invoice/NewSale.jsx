@@ -776,7 +776,6 @@ export default function SalesFlow() {
               : Boolean(product.isTaxInclusive),
           unit: product.unit || "PCS",
           hsn: product.hsn || "",
-          mrp: Number((Number(batch?.mrp) > 0 ? batch.mrp : product.mrp) || 0),
           discount: productDiscountValue,
           discountType: productDiscountType,
           qty: 1,
@@ -786,6 +785,7 @@ export default function SalesFlow() {
           expiryDate: batch?.expiryDate || null,
           batchQty: batch ? Number(batch.quantity) : null,
           ...batchSaleFields(batch),
+          mrp: Number((Number(batch?.mrp) > 0 ? batch.mrp : product.mrp) || 0),
         },
       ];
     });

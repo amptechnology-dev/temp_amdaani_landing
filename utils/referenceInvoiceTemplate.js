@@ -490,7 +490,7 @@ export const generateReferenceInvoiceHTML = ({
       esc(item.hsn || item.hsnCode || "-"),
       qty,
       esc(item.unit || "Piece"),
-      ...(isMrpEnabled ? [itemNumber(item.mrp)] : []),
+      ...(isMrpEnabled ? [n(item.mrp) > 0 ? itemNumber(item.mrp) : "-"] : []),
       itemNumber(rate),
       itemNumber(itemDiscount(item)),
       ...(isGstInvoice

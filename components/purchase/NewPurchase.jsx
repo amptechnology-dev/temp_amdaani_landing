@@ -596,8 +596,6 @@ export default function PurchaseFlow() {
         error = `${label}: quantity is required`;
       else if (!item.product && !(Number(item.saleSellingPrice) > 0))
         error = `${label}: selling price is required for a new product`;
-      else if (!item.product && isMrpEnabled && !(Number(item.mrp) > 0))
-        error = `${label}: MRP is required`;
       if (error) {
         toast.error(error);
         return null;

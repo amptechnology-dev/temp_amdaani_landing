@@ -67,21 +67,9 @@ import {
   BATCH_NO_FORMAT_MSG,
 } from "../../utils/batch";
 import { showApiError } from "../../utils/apiError";
+import { UNITS, findUnit } from "../../utils/units";
 
-const UNITS = [
-  { name: "Piece", symbol: "pcs" },
-  { name: "Box", symbol: "box" },
-  { name: "Kilogram", symbol: "kg" },
-  { name: "Gram", symbol: "g" },
-  { name: "Liter", symbol: "ltr" },
-  { name: "Milliliter", symbol: "ml" },
-  { name: "Dozen", symbol: "dz" },
-  { name: "Carton", symbol: "ctn" },
-  { name: "Acre", symbol: "acre" },
-  { name: "Meter", symbol: "m" },
-];
-
-const COMMON_GST_RATES = [0, 5, 12, 18, 28];
+const COMMON_GST_RATES = [0, 0.25, 3, 5, 12, 18, 28, 40];
 
 const TAX_OPTIONS = [
   {
@@ -322,7 +310,7 @@ function SingleBatchFields({ row, update, productId, isMrpEnabled, onAdd }) {
             </button>
           </div>
         </div>
-        {isMrpEnabled && input("mrp", "MRP *", "Enter MRP")}
+        {isMrpEnabled && input("mrp", "MRP (optional)", "Enter MRP")}
       </div>
 
       <Separator className="!my-1" />
@@ -589,7 +577,7 @@ function BatchRowsSection({ rows, onChange, productId, isMrpEnabled, onAdd }) {
                         <option value="percentage">%</option>
                       </select>
                     </div>
-                    {isMrpEnabled && numberField(r, "mrp", "MRP *")}
+                    {isMrpEnabled && numberField(r, "mrp", "MRP (optional)")}
                   </div>
                 </>
               )}
@@ -654,7 +642,7 @@ const whenNoBatch = (required, optional) => ({
   otherwise: () => optional,
 });
 
-const getValidationSchema = (isMrpEnabled) => {
+const getValidationSchema = () => {
   const anyNumber = Yup.number().nullable();
   return Yup.object().shape({
     itemName: Yup.string().trim().required("Item name is required").min(2),
@@ -673,18 +661,10 @@ const getValidationSchema = (isMrpEnabled) => {
       .nullable()
       .positive("Purchase price must be positive")
       .typeError("Must be a number"),
-    mrp: isMrpEnabled
-      ? Yup.number().when(
-          ["batches", "type"],
-          whenNoBatch(
-            Yup.number()
-              .typeError("MRP must be a valid number")
-              .required("MRP is required")
-              .positive("MRP must be positive"),
-            anyNumber,
-          ),
-        )
-      : anyNumber,
+    mrp: Yup.number()
+      .nullable()
+      .min(0, "MRP cannot be negative")
+      .typeError("MRP must be a valid number"),
     discountPrice: Yup.number()
       .nullable()
       .min(0, "Discount cannot be negative")
@@ -1194,8 +1174,8 @@ function HsnCodeSection({ value, gstRate, onHsnSelect, onHsnUpdate }) {
 
     const rate = Number(form.gstRate);
     if (form.gstRate.trim() === "") errs.gstRate = "GST rate is required";
-    else if (!Number.isFinite(rate) || rate < 0 || rate > 28)
-      errs.gstRate = "GST rate must be between 0 and 28";
+    else if (!Number.isFinite(rate) || rate < 0 || rate > 40)
+      errs.gstRate = "GST rate must be between 0 and 40";
 
     setFormErrors(errs);
     return Object.keys(errs).length === 0;
@@ -1462,61 +1442,46 @@ function HsnCodeSection({ value, gstRate, onHsnSelect, onHsnUpdate }) {
 export function UnitSection({ value, onChange }) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
-  const [highlightedIndex, setHighlightedIndex] = useState(0);
+  const [active, setActive] = useState(0);
   const itemRefs = useRef([]);
 
-  const filtered = useMemo(() => {
-    if (!search.trim()) return UNITS;
-    const q = search.toLowerCase();
-    return UNITS.filter(
-      (u) =>
-        u.name.toLowerCase().includes(q) || u.symbol.toLowerCase().includes(q),
+  const options = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return UNITS;
+    const list = UNITS.filter((u) =>
+      `${u.name}|${u.symbol}|${u.aliases}`.toLowerCase().includes(q),
     );
+    if (!findUnit(q)) {
+      list.push({ name: search.trim().slice(0, 20), symbol: "custom" });
+    }
+    return list;
   }, [search]);
 
-  const selectedUnit = UNITS.find((u) => u.name === value);
-
+  useEffect(() => setActive(0), [search, open]);
   useEffect(() => {
-    setHighlightedIndex(0);
-  }, [search, open]);
+    itemRefs.current[active]?.scrollIntoView({ block: "nearest" });
+  }, [active]);
 
-  useEffect(() => {
-    itemRefs.current[highlightedIndex]?.scrollIntoView({ block: "nearest" });
-  }, [highlightedIndex]);
-
-  const handleSelect = (u) => {
+  const select = (u) => {
     onChange(u.name);
     setOpen(false);
     setSearch("");
   };
 
-  const handleTriggerKeyDown = (e) => {
-    if (
-      !open &&
-      (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ")
-    ) {
-      e.preventDefault();
-      setOpen(true);
-    }
-  };
-
-  const handleListKeyDown = (e) => {
-    if (filtered.length === 0) return;
-
+  const onKeyDown = (e) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
-      setHighlightedIndex((i) => Math.min(i + 1, filtered.length - 1));
+      setActive((i) => Math.min(i + 1, options.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
-      setHighlightedIndex((i) => Math.max(i - 1, 0));
+      setActive((i) => Math.max(i - 1, 0));
     } else if (e.key === "Enter") {
       e.preventDefault();
-      const item = filtered[highlightedIndex];
-      if (item) handleSelect(item);
-    } else if (e.key === "Escape") {
-      setOpen(false);
+      if (options[active]) select(options[active]);
     }
   };
+
+  const selected = findUnit(value);
 
   return (
     <div>
@@ -1525,77 +1490,49 @@ export function UnitSection({ value, onChange }) {
         <PopoverTrigger asChild>
           <button
             type="button"
-            onKeyDown={handleTriggerKeyDown}
-            className="mt-0.5 w-full h-9 px-3 rounded-md border border-slate-200 bg-white flex items-center justify-between text-sm hover:bg-slate-50"
+            className="mt-0.5 w-full h-9 px-3 rounded-md border border-slate-200 bg-white flex items-center justify-between text-xs"
           >
-            <span
-              className={`text-xs ${selectedUnit ? "text-slate-800" : "text-slate-400"}`}
-            >
-              {selectedUnit
-                ? `${selectedUnit.name} (${selectedUnit.symbol})`
-                : "Select unit"}
+            <span className={value ? "text-slate-800" : "text-slate-400"}>
+              {selected
+                ? `${selected.name} (${selected.symbol})`
+                : value || "Select unit"}
             </span>
             <ChevronDown className="w-4 h-4 text-slate-400" />
           </button>
         </PopoverTrigger>
-
         <PopoverContent
           className="w-72 p-0"
           align="start"
-          onKeyDown={handleListKeyDown}
+          onKeyDown={onKeyDown}
         >
           <div className="p-2 border-b border-slate-100">
-            <div className="relative">
-              <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-              <Input
-                autoFocus
-                placeholder="Search unit..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="h-9 pl-8"
-              />
-            </div>
+            <Input
+              autoFocus
+              placeholder="Search or type a new unit..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="h-9"
+            />
           </div>
-
           <div className="max-h-64 overflow-y-auto p-1">
-            {filtered.length === 0 ? (
-              <p className="text-center text-sm text-slate-400 py-6">
-                No unit found
-              </p>
-            ) : (
-              filtered.map((u, index) => {
-                const selected = value === u.name;
-                const isHighlighted = highlightedIndex === index;
-                return (
-                  <div
-                    key={u.name}
-                    ref={(el) => (itemRefs.current[index] = el)}
-                    onClick={() => handleSelect(u)}
-                    onMouseEnter={() => setHighlightedIndex(index)}
-                    className={`flex items-center justify-between rounded-md px-2.5 py-2 cursor-pointer ${
-                      selected
-                        ? "bg-blue-50"
-                        : isHighlighted
-                          ? "bg-slate-100 ring-1 ring-blue-300"
-                          : "hover:bg-slate-50"
-                    }`}
-                  >
-                    <span
-                      className={`text-sm ${
-                        selected
-                          ? "text-blue-700 font-medium"
-                          : "text-slate-700"
-                      }`}
-                    >
-                      {u.name}
-                    </span>
-                    <span className="text-xs font-semibold text-slate-500 bg-slate-100 px-2 py-0.5 rounded-full">
-                      {u.symbol}
-                    </span>
-                  </div>
-                );
-              })
-            )}
+            {options.map((u, i) => (
+              <div
+                key={`${u.name}-${u.symbol}`}
+                ref={(el) => (itemRefs.current[i] = el)}
+                onClick={() => select(u)}
+                onMouseEnter={() => setActive(i)}
+                className={`flex justify-between rounded-md px-2.5 py-2 text-sm cursor-pointer ${
+                  value === u.name
+                    ? "bg-blue-50 text-blue-700"
+                    : active === i
+                      ? "bg-slate-100"
+                      : ""
+                }`}
+              >
+                <span>{u.name}</span>
+                <span className="text-xs text-slate-500">{u.symbol}</span>
+              </div>
+            ))}
           </div>
         </PopoverContent>
       </Popover>
@@ -1822,7 +1759,9 @@ export default function AddItemFormModal({
   focusBatchNo = "",
 }) {
   const isEditMode = Boolean(editItem);
-  const { isMrpEnabled, storeSettings, isStockEnabled } = useAuth();
+  const { storeSettings, isStockEnabled } = useAuth();
+  // MRP is always available in the item form; the setting only controls the sale bill
+  const isMrpEnabled = true;
   const isBarcodeEnabled = Boolean(storeSettings?.batchTracking);
   const isBatchEnabled =
     isBarcodeEnabled || Boolean(storeSettings?.batchNumberTracking);
@@ -2002,10 +1941,7 @@ export default function AddItemFormModal({
     }
 
     const rawUnit = String(activeItem.unit || "").toLowerCase();
-    const matchedUnit = UNITS.find(
-      (u) =>
-        u.symbol.toLowerCase() === rawUnit || u.name.toLowerCase() === rawUnit,
-    );
+    const matchedUnit = findUnit(rawUnit);
 
     let categoryId = "";
     if (activeItem.category && typeof activeItem.category === "object") {
@@ -2052,7 +1988,7 @@ export default function AddItemFormModal({
       type: activeItem.type || "product",
       itemCode: activeItem.sku || "",
       hsnCode: activeItem.hsn || "",
-      unit: matchedUnit ? matchedUnit.name : "",
+      unit: matchedUnit ? matchedUnit.name : activeItem.unit || "",
       category: categoryId,
       salesPrice: activeItem.sellingPrice
         ? String(activeItem.sellingPrice)
@@ -2168,8 +2104,6 @@ export default function AddItemFormModal({
       for (const [i, r] of batchRows.entries()) {
         let error = "";
         if (!(Number(r.sellingPrice) > 0)) error = "Sales price is required";
-        else if (isMrpEnabled && !(Number(r.mrp) > 0))
-          error = "MRP is required";
         else if (r.isTaxInclusive && r.gstRate === "")
           error = "Select sales GST rate";
         else if (r.isPurchaseTaxInclusive && r.purchaseGstRate === "")
@@ -2228,8 +2162,8 @@ export default function AddItemFormModal({
         hsn: values.hsnCode || "",
         sellingPrice: salesPrice,
         costPrice: purchasePrice,
-        ...(isMrpEnabled && Number(values.mrp) > 0
-          ? { mrp: Number(values.mrp) }
+        ...(isMrpEnabled && !useBatch
+          ? { mrp: Number(values.mrp) > 0 ? Number(values.mrp) : null }
           : {}),
         gstRate: selectedTaxRate?.rate ? Number(selectedTaxRate.rate) : 0,
         isTaxInclusive: selectedTaxOption?.id === "with_tax",
@@ -2741,7 +2675,7 @@ export default function AddItemFormModal({
 
                       {isMrpEnabled && (
                         <div className="sm:w-1/3">
-                          <Label>MRP *</Label>
+                          <Label>MRP (optional)</Label>
                           <Input
                             name="mrp"
                             value={values.mrp}

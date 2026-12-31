@@ -267,6 +267,7 @@ function buildA5ItemsHTML(
           <td class="c">${hsn}</td>
           <td class="c">${formatQty(qty)}</td>
           <td class="c">${unit}</td>
+                    ${isMrpEnabled ? `<td class="r">${mrp > 0 ? `₹${mrp.toFixed(2)}` : "—"}</td>` : ""}
           ${isMrpEnabled ? `<td class="r">₹${mrp.toFixed(2)}</td>` : ""}
           <td class="r">₹${costPrice.toFixed(2)}</td>
           <td class="r">${
@@ -885,7 +886,7 @@ function generateA4PurchaseHTML({
       </td>
       <td class="qty">${formatQty(qty)}</td>
       <td class="unit">${item.unit || "PCS"}</td>
-      ${isMrpEnabled ? `<td class="mrp">&#8377;${mrp ? mrp.toFixed(2) : "&#8212;"}</td>` : ""}
+            ${isMrpEnabled ? `<td class="mrp">${Number(mrp) > 0 ? `&#8377;${Number(mrp).toFixed(2)}` : "&#8212;"}</td>` : ""}
       <td class="rate">&#8377;${costPrice.toFixed(2)}</td>
       <td class="discount">
         ${
@@ -1438,7 +1439,12 @@ ${refunded ? `<tr class="totals-row no-break"><td class="label">Refunded</td><td
 
 export const generatePurchaseHTML = (params) => {
   const pageFormat = params?.pageFormat === "a5" ? "a5" : "a4";
+  const isMrpEnabled =
+    Boolean(params?.isMrpEnabled) ||
+    (params?.cartItems || []).some((item) => Number(item.mrp) > 0);
+  const options = { ...params, isMrpEnabled };
+
   return pageFormat === "a5"
-    ? generateA5PurchaseHTML(params)
-    : generateA4PurchaseHTML(params);
+    ? generateA5PurchaseHTML(options)
+    : generateA4PurchaseHTML(options);
 };

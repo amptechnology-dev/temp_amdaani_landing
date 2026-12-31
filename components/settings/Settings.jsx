@@ -481,8 +481,8 @@ export default function Settings() {
                 />
                 <SettingsRow
                   icon={ClipboardList}
-                  title="MRP Management"
-                  description="Enable material requirement planning features"
+                  title="Sale MRP Management"
+                  description="Enable for to manage mrp in sale invoice"
                   right={
                     <Switch
                       checked={isMrpEnabled}

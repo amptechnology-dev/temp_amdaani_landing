@@ -1501,12 +1501,20 @@ export default function NewPurchaseFormPage({
                 </Badge>
               </span>
               {isBarcodeEnabled && (
-                <div className="w-56 max-w-full"><BarcodeScanInput onScan={handleScan} /></div>
+                <div className="w-56 max-w-full">
+                  <BarcodeScanInput onScan={handleScan} />
+                </div>
               )}
               <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium tabular-nums">
-                <span>Taxable: &#8377;{invoiceCalculations.subtotal.toFixed(2)}</span>
-                <span>GST: &#8377;{invoiceCalculations.totalTax.toFixed(2)}</span>
-                <strong className="border-l border-blue-200 pl-4 text-base text-blue-700">Grand Total: &#8377;{grandTotal.toFixed(2)}</strong>
+                <span>
+                  Taxable: &#8377;{invoiceCalculations.subtotal.toFixed(2)}
+                </span>
+                <span>
+                  GST: &#8377;{invoiceCalculations.totalTax.toFixed(2)}
+                </span>
+                <strong className="border-l border-blue-200 pl-4 text-base text-blue-700">
+                  Grand Total: &#8377;{grandTotal.toFixed(2)}
+                </strong>
               </div>
             </CardTitle>
           </CardHeader>
@@ -1516,7 +1524,7 @@ export default function NewPurchaseFormPage({
               items={cartItems}
               products={products}
               isEditMode={isEditMode}
-              isMrpEnabled={isMrpEnabled}
+              isMrpEnabled={true}
               isBatchEnabled={isBatchEnabled}
               isBarcodeEnabled={isBarcodeEnabled}
               typeLineName={typeLineName}
