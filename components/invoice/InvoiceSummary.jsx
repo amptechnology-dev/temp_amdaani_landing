@@ -249,7 +249,7 @@ export default function InvoiceSummary({
 
   const handleGenerateKOT = async () => {
     if (!isPrinterConnected) {
-      toast.error("Age 'Connect Printer' e click korun");
+      toast.error("Click 'Connect Printer' first");
       return;
     }
     if (!cartItems?.length) return;
@@ -260,7 +260,7 @@ export default function InvoiceSummary({
         THERMAL_PAPER_WIDTH_MM,
       );
       await sendToPrinter(kot);
-      toast.success("KOT is sending printer-e");
+      toast.success("KOT sent to printer");
     } catch (err) {
       console.error("KOT print error:", err);
       toast.error(err.message || "KOT print failed");
@@ -274,7 +274,7 @@ export default function InvoiceSummary({
       await connectPrinter();
       toast.success("Printer connected successfully");
     } catch (err) {
-      toast.error(err.message || "Printer connect korte problem hoyeche");
+      toast.error(err.message || "Failed to connect printer");
     }
   };
 
@@ -283,7 +283,7 @@ export default function InvoiceSummary({
       await selectNewPort();
       toast.success("Printer changed successfully");
     } catch (err) {
-      toast.error(err.message || "Printer change korte problem hoyeche");
+      toast.error(err.message || "Failed to change printer");
     }
   };
 
@@ -293,7 +293,7 @@ export default function InvoiceSummary({
   // literally is a screenshot of the preview HTML.
   const handleUSBThermalPrint = async () => {
     if (!isPrinterConnected) {
-      toast.error("Age 'Connect Printer' e click korun");
+      toast.error("Click 'Connect Printer' first");
       return;
     }
     if (!cartItems?.length) return;
@@ -304,7 +304,7 @@ export default function InvoiceSummary({
         THERMAL_PAPER_WIDTH_MM,
       );
       await sendToPrinter(receipt);
-      toast.success("Print is sending printer-e");
+      toast.success("Bill sent to printer");
     } catch (err) {
       console.error("USB print error:", err);
       toast.error(err.message || "USB print failed");
@@ -476,7 +476,7 @@ export default function InvoiceSummary({
       toast.success("Invoice PDF download successfully");
     } catch (err) {
       console.error("Download error:", err);
-      toast.error("PDF download korte problem hoyeche");
+      toast.error("Failed to download PDF");
     } finally {
       setIsDownloading(false);
     }
@@ -490,7 +490,7 @@ export default function InvoiceSummary({
     const phoneDigits = rawNumber.replace(/\D/g, "");
 
     if (!phoneDigits) {
-      toast.error("Ei bill-e customer-er phone number pawa jayni");
+      toast.error("Customer phone number not found on this bill");
       return;
     }
 
@@ -535,7 +535,7 @@ export default function InvoiceSummary({
     } catch (err) {
       if (err?.name !== "AbortError") {
         console.error("WhatsApp share error:", err);
-        toast.error("WhatsApp-e pathano failed");
+        toast.error("Failed to share on WhatsApp");
       }
     } finally {
       setSendingWhatsApp(false);

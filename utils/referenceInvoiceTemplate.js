@@ -200,6 +200,8 @@ export const generateReferenceInvoiceHTML = ({
     formValues.gstNumber ||
     invoiceData.customerGstNumber ||
     "-";
+  const returned = n(invoiceData.returnedAmount);
+  const refunded = n(invoiceData.refundedAmount);
   const deliveryAddress = purchase
     ? ""
     : String(
@@ -252,7 +254,7 @@ export const generateReferenceInvoiceHTML = ({
   const taxes = Object.entries(calc.gstBreakdown || {});
   const terms = text(storedata.settings?.invoiceTerms);
   const remarks = invoiceData.remarks || formValues.remarks || "";
-    const ewb =
+  const ewb =
     invoiceData.ewayBill?.status === "active" ? invoiceData.ewayBill : null;
   // Reserve space for the actual summary/footer before allocating item rows.
   // Extra GST/payment rows and a signature must consume blank table space,
@@ -273,7 +275,8 @@ export const generateReferenceInvoiceHTML = ({
     (isA4 ? (storedata.signatureUrl ? 3 : 0) : storedata.signatureUrl ? 4 : 0) +
     Math.max(0, Math.ceil(terms.length / 145) - 1) * 3.5 +
     Math.max(0, Math.ceil(String(remarks).length / 120) - 1) * 3.5 +
-    deliveryExtra;
+    deliveryExtra +
+    (returned ? 10 : 0);
   const rowArea = Math.max(
     4.2,
     baseRowArea + (isA4 ? 0 : 8) - summaryExtra - footerExtra - 4,
@@ -382,6 +385,13 @@ export const generateReferenceInvoiceHTML = ({
       ...(discount ? [[discountLabel, -discount]] : []),
       ...(roundOff ? [["Round Off", roundOff]] : []),
       ["NET TOTAL", netTotal],
+      ...(returned
+        ? [
+            ["Returned", -returned],
+            ["After Return", netTotal - returned],
+          ]
+        : []),
+      ...(refunded ? [["Refunded", refunded]] : []),
       ...(payment.status !== "paid" || n(payment.due) > 0
         ? [
             ["Paid", payment.paid],
@@ -724,6 +734,11 @@ ${
         (discount ? totalsRow(discountLabel, -discount) : "") +
           (roundOff ? totalsRow("Round Off", roundOff) : "") +
           totalsRow("NET TOTAL", netTotal, true) +
+          (returned
+            ? totalsRow("Returned", -returned) +
+              totalsRow("After Return", netTotal - returned, true)
+            : "") +
+          (refunded ? totalsRow("Refunded", refunded) : "") +
           (payment.status !== "paid" || n(payment.due) > 0
             ? totalsRow("Paid", payment.paid) + totalsRow("Due", payment.due)
             : ""),

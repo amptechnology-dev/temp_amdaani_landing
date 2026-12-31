@@ -46,15 +46,31 @@ export default function DashboardPage() {
     queryFn: async () => {
       const startDate = format(startOfMonth(new Date()), "yyyy-MM-dd");
 
-      const [invoiceRes, productRes, dueRes, transactionRes] =
+      const [invoiceRes, productRes, dueRes, transactionRes, refundRes] =
         await Promise.all([
           api.get("/invoice?limit=50000&status=active"),
           api.get("/product?limit=50000"),
           api.get("/customer/due?limit=20000"),
           api.get("/invoice/transactions", { params: { startDate } }),
+          api
+            .get("/returns/refunds", {
+              params: {
+                type: "sale",
+                startDate,
+                endDate: format(new Date(), "yyyy-MM-dd"),
+              },
+            })
+            .catch(() => null),
         ]);
 
-      const invoices = invoiceRes?.data?.docs || [];
+      // Sales after returns
+      const invoices = (invoiceRes?.data?.docs || []).map((inv) => ({
+        ...inv,
+        grandTotal: Math.max(
+          Number(inv.grandTotal || 0) - Number(inv.returnedAmount || 0),
+          0,
+        ),
+      }));
       const products = productRes?.data?.docs || [];
       const dueCustomers = dueRes?.data?.docs || [];
       const transactions = transactionRes?.data || [];
@@ -177,8 +193,13 @@ export default function DashboardPage() {
         ),
       };
 
+      const refunds = refundRes?.data || [];
       const receivedSummary = {
-        totalReceived: sumByKey(transactions, "amount"),
+        totalReceived:
+          sumByKey(
+            transactions.filter((t) => t.status !== "cancelled"),
+            "amount",
+          ) - sumByKey(refunds, "refundAmount"),
       };
 
       const monthMap = new Map();

@@ -127,13 +127,17 @@ const getStatusColor = (status) => {
       return { bg: "#FFF7ED", text: "#F57C00", border: "#FDBA74" };
     case "failed":
       return { bg: "#FEF2F2", text: "#DC2626", border: "#FCA5A5" };
+    case "refund":
+      return { bg: "#FEF2F2", text: "#DC2626", border: "#FCA5A5" };
     default:
       return { bg: "#F1F5F9", text: "#64748B", border: "#CBD5E1" };
   }
 };
 
-const formatAmount = (amount) =>
-  `₹${Number(amount || 0).toLocaleString("en-IN")}`;
+const formatAmount = (amount) => {
+  const v = Number(amount || 0);
+  return `${v < 0 ? "-" : ""}₹${Math.abs(v).toLocaleString("en-IN")}`;
+};
 
 const openInPrintWindow = (html) => {
   const w = window.open("", "_blank");
@@ -370,9 +374,31 @@ function recomputePurchaseCalculations(fullPurchase, isIgst) {
   };
 }
 
-// =========================
-// Fetch APIs
-// =========================
+const fetchRefunds = async (type, startDate, endDate) => {
+  try {
+    const res = await api.get("/returns/refunds", {
+      params: { type, startDate, endDate },
+    });
+    return (res?.data || []).map((r) => {
+      const bill = {
+        _id: r.refId,
+        invoiceNumber: r.refNumber,
+        vendorName: r.partyName,
+      };
+      return {
+        _id: r._id,
+        createdAt: r.createdAt,
+        amount: -r.refundAmount,
+        paymentMethod: r.refundMethod?.replace("_", " "),
+        status: "refund",
+        ...(type === "sale" ? { invoice: bill } : { purchase: bill }),
+      };
+    });
+  } catch {
+    return [];
+  }
+};
+
 const fetchCustomerPayments = async ({ queryKey }) => {
   const [_key, { filter }] = queryKey;
   const startDate = getStartDate(filter);
@@ -380,7 +406,8 @@ const fetchCustomerPayments = async ({ queryKey }) => {
   const res = await api.get("/invoice/transactions", {
     params: { startDate, endDate },
   });
-  return res.success ? res.data || [] : [];
+  const payments = res.success ? res.data || [] : [];
+  return [...payments, ...(await fetchRefunds("sale", startDate, endDate))];
 };
 
 const fetchVendorPayments = async ({ queryKey }) => {
@@ -390,7 +417,8 @@ const fetchVendorPayments = async ({ queryKey }) => {
   const res = await api.get("/purchase/transactions", {
     params: { startDate, endDate },
   });
-  return res.success ? res.data || [] : [];
+  const payments = res.success ? res.data || [] : [];
+  return [...payments, ...(await fetchRefunds("purchase", startDate, endDate))];
 };
 
 // Expenses page er moto sob expense ene, date filter client-side e hoy
@@ -914,26 +942,24 @@ export default function AllTransactionsPage({ fixedTab }) {
           fixedTab ? "grid-cols-1 sm:max-w-xs" : "grid-cols-3"
         }`}
       >
-        {summaryCards.map(
-          ({ key, label, total, busy, Icon, bg, color }) => (
+        {summaryCards.map(({ key, label, total, busy, Icon, bg, color }) => (
+          <div
+            key={key}
+            className="bg-white rounded-lg border border-slate-200 px-3 py-2.5 flex items-center gap-2.5"
+          >
             <div
-              key={key}
-              className="bg-white rounded-lg border border-slate-200 px-3 py-2.5 flex items-center gap-2.5"
+              className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${bg}`}
             >
-              <div
-                className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${bg}`}
-              >
-                <Icon className={`w-4 h-4 ${color}`} />
-              </div>
-              <div className="min-w-0">
-                <p className="text-xs text-slate-400 leading-tight">{label}</p>
-                <p className={`text-base font-bold leading-tight ${color}`}>
-                  {busy ? "…" : formatAmount(total)}
-                </p>
-              </div>
+              <Icon className={`w-4 h-4 ${color}`} />
             </div>
-          ),
-        )}
+            <div className="min-w-0">
+              <p className="text-xs text-slate-400 leading-tight">{label}</p>
+              <p className={`text-base font-bold leading-tight ${color}`}>
+                {busy ? "…" : formatAmount(total)}
+              </p>
+            </div>
+          </div>
+        ))}
       </div>
 
       {/* Search + limit — compact single row */}

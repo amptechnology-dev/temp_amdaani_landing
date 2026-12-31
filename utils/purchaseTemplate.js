@@ -625,6 +625,13 @@ function generateA5PurchaseHTML({
           }</td>
         </tr>
         ${
+          Number(invoiceData?.returnedAmount) > 0
+            ? `<tr><td class="lbl">Returned</td><td class="val">−₹${Number(invoiceData.returnedAmount).toFixed(2)}</td></tr>
+<tr><td class="lbl">After Return</td><td class="val">₹${(Number(invoiceData.grandTotal) - Number(invoiceData.returnedAmount)).toFixed(2)}</td></tr>`
+            : ""
+        }
+${Number(invoiceData?.refundedAmount) > 0 ? `<tr><td class="lbl">Refunded</td><td class="val">₹${Number(invoiceData.refundedAmount).toFixed(2)}</td></tr>` : ""}
+        ${
           payment.status !== "paid" || payment.due > 0
             ? `<tr><td class="lbl">Paid</td><td class="val">₹${Number(payment.paid || 0).toFixed(2)}</td></tr>
                <tr><td class="lbl">Due</td><td class="val ${payment.due > 0 ? "pay-red" : ""}">₹${Number(payment.due || 0).toFixed(2)}</td></tr>`
@@ -1020,7 +1027,12 @@ function generateA4PurchaseHTML({
 
   const colspanCount = (isMrpEnabled ? 8 : 7) + (showNetRate ? 1 : 0);
 
+  const returned = Number(invoiceData?.returnedAmount || 0);
+  const refunded = Number(invoiceData?.refundedAmount || 0);
+
   const totalsRowCount =
+    (returned ? 2 : 0) +
+    (refunded ? 1 : 0) +
     2 +
     1 +
     (effectiveDiscountTotal > 0 ? 1 : 0) +
@@ -1313,6 +1325,14 @@ function generateA4PurchaseHTML({
                             ).toFixed(2)
                       }</td>
                     </tr>
+
+                    ${
+                      returned
+                        ? `<tr class="totals-row no-break"><td class="label">Returned</td><td class="amount">&minus;&#8377;${returned.toFixed(2)}</td></tr>
+<tr class="totals-row no-break"><td class="label">After Return</td><td class="amount">&#8377;${(Number(invoiceData?.grandTotal || 0) - returned).toFixed(2)}</td></tr>`
+                        : ""
+                    }
+${refunded ? `<tr class="totals-row no-break"><td class="label">Refunded</td><td class="amount">&#8377;${refunded.toFixed(2)}</td></tr>` : ""}
 
                     ${
                       payment.status !== "paid" ||
