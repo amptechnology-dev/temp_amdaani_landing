@@ -16,10 +16,11 @@ const PremiumBadge = () => (
   <Crown className="ml-auto !w-3.5 !h-3.5 text-amber-500 group-data-[collapsible=icon]:hidden" fill="currentColor" />
 );
 
-export function AppSidebar(props) {
+export function AppSidebar({ width, resize, setDragging, ...props }) {
+  const dragOffset = React.useRef(null);
   const pathname = usePathname();
   const router = useRouter();
-  const { state, setOpen } = useSidebar();
+  const { state, setOpen, isMobile } = useSidebar();
   const { isStockEnabled, isPurchaseOrderEnabled, isStaff, hasFeature, guardFeature, storeSettings } = useAuth();
 
   const flags = {
@@ -126,7 +127,42 @@ export function AppSidebar(props) {
           </SidebarGroup>
         ))}
       </SidebarContent>
-      <SidebarRail />
+      {isMobile || state === "collapsed" || !resize ? <SidebarRail /> : (
+        <div
+          role="separator"
+          aria-label="Resize sidebar"
+          aria-orientation="vertical"
+          aria-valuemin={152}
+          aria-valuemax={360}
+          aria-valuenow={width}
+          tabIndex={0}
+          title="Drag to resize sidebar. Double-click to reset."
+          className="absolute inset-y-0 -right-1.5 z-20 flex w-3 touch-none cursor-col-resize items-center justify-center focus-visible:outline-blue-600 hover:bg-blue-500/10 active:bg-blue-500/20"
+          onPointerDown={(e) => {
+            if (e.button !== 0 || !e.isPrimary) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+            dragOffset.current = e.clientX - width;
+            setDragging(true);
+          }}
+          onPointerMove={(e) => {
+            if (dragOffset.current !== null && e.currentTarget.hasPointerCapture(e.pointerId))
+              resize(e.clientX - dragOffset.current);
+          }}
+          onLostPointerCapture={() => {
+            dragOffset.current = null;
+            setDragging(false);
+            resize(width, true);
+          }}
+          onDoubleClick={() => resize(184, true)}
+          onKeyDown={(e) => {
+            if (!["ArrowLeft", "ArrowRight"].includes(e.key)) return;
+            e.preventDefault();
+            resize(width + (e.key === "ArrowRight" ? 8 : -8), true);
+          }}
+        >
+          <span className="h-10 w-1 rounded-full bg-blue-400" />
+        </div>
+      )}
     </Sidebar>
   );
 }

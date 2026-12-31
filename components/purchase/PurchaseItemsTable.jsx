@@ -2,8 +2,8 @@
 
 import "@fontsource-variable/roboto-condensed";
 import styles from "./PurchaseItemsTable.module.css";
-import { useRef, useState } from "react";
-import { Trash2, CirclePlus, Layers, CalendarDays, Tag, RefreshCw } from "lucide-react";
+import { Fragment, useRef, useState } from "react";
+import { Minus, CirclePlus, Layers, CalendarDays, Tag, RefreshCw } from "lucide-react";
 import {
   BarcodeField,
   BatchNoSuggestInput,
@@ -74,16 +74,16 @@ export default function PurchaseItemsTable({
   const [search, setSearch] = useState("");
   // Relative widths keep the header and item rows aligned as optional fields change.
   const defaults = [
-    28, isBatchEnabled ? 86 : 116, 44,
+    50,
     ...(isBatchEnabled ? [...(isBarcodeEnabled ? [130] : []), 124, 91, 93] : []),
     64, 65, 71, ...(isMrpEnabled ? [69] : []),
-    80, 58, 75, 51, 76, 58, 50, 59, 85, 42,
+    80, 58, 75, 51, 76, 58, 50, 59, 68,
   ];
   const [sizes, setSizes] = useState({});
   const drag = useRef(null);
   const layout = defaults.join(",");
   const widths = sizes[layout] || defaults;
-  const unit = isBatchEnabled ? (isBarcodeEnabled ? 7 : 6) : 3;
+  const unit = isBatchEnabled ? (isBarcodeEnabled ? 5 : 4) : 1;
   const purchase = unit + (isMrpEnabled ? 4 : 3);
   const totalWidth = widths.reduce((sum, width) => sum + width, 0);
 
@@ -132,7 +132,7 @@ export default function PurchaseItemsTable({
   }
 
   return (
-    <div className="min-w-0 px-1 py-3">
+    <div className="min-w-0 pl-1 pr-4 py-3">
       <div className={styles.sheet}>
         <table className="w-full border-separate border-spacing-0 text-center text-xs text-slate-900">
           <colgroup>
@@ -142,16 +142,13 @@ export default function PurchaseItemsTable({
           </colgroup>
           <thead className="bg-gradient-to-b from-blue-800 to-blue-600 text-white [&_th]:border-r [&_th]:border-white/30 [&_th]:px-2 [&_th]:py-2.5">
             <tr>
-              <th rowSpan={2}>#{divider(0, "#")}</th>
-              <th rowSpan={2} className="min-w-44">
-                Item Name <span className="text-red-300">*</span>{divider(1, "Item Name")}</th>
               <th rowSpan={2}>
-                Qty <span className="text-red-300">*</span>{divider(2, "Qty")}</th>
+                Qty <span className="text-red-300">*</span>{divider(0, "Qty")}</th>
               {isBatchEnabled && (
                 <>
                   {isBarcodeEnabled && (
                     <th rowSpan={2} className="min-w-48">
-                      Barcode{divider(3, "Barcode")}</th>
+                      Barcode{divider(1, "Barcode")}</th>
                   )}
                   <th rowSpan={2} className="min-w-36"><Layers />Batch No{divider(unit - 3, "Batch No")}</th>
                   <th rowSpan={2}><CalendarDays />Mfg Date{divider(unit - 2, "Mfg Date")}</th>
@@ -162,8 +159,7 @@ export default function PurchaseItemsTable({
               <th colSpan={3}>Pricing &amp; Tax (Purchase)</th>
               <th rowSpan={2}><Tag />GST %{divider(purchase + 3, "GST %")}</th>
               <th colSpan={4}>Pricing &amp; Tax (Selling)</th>
-              <th rowSpan={2}>Total{divider(purchase + 8, "Total")}</th>
-              <th rowSpan={2}>Action</th>
+              <th rowSpan={2}>Total</th>
             </tr>
             <tr className="[&_th]:border-t">
               <th className="min-w-24">Unit{divider(unit, "Unit")}</th>
@@ -200,22 +196,25 @@ export default function PurchaseItemsTable({
               const category = product?.category?.name || product?.category;
 
               return (
-                <tr key={item._id} className="bg-white hover:bg-blue-50/30">
-                  <td aria-label="#" className="font-bold">
-                    {i + 1}
-                  </td>
-                  <Field label="Item Name">
+                <Fragment key={item._id}>
+                <tr className={styles.nameRow}>
+                  <td colSpan={widths.length}>
                     <div className={styles.itemName}>
+                      <strong>{i + 1}.</strong>
                       <ProductNameInput
-                        stacked
+                        multiline
                         placeholder="Item name"
                         value={item.name}
                         products={products}
                         onType={(v) => typeLineName(item._id, v)}
                         onSelect={(p) => bindLineProduct(item._id, p)}
                       />
-                    </div>
-                    <div className="mt-1 flex items-center justify-between gap-1">
+
+                      {isStockEnabled && !isService && stock != null && (
+                        <span className="text-[11px] text-slate-500">
+                          Stock: {Number(stock)}
+                        </span>
+                      )}
                       {isNew && (
                         <select
                           value={item.type || "product"}
@@ -226,13 +225,10 @@ export default function PurchaseItemsTable({
                           <option value="service">New Service</option>
                         </select>
                       )}
-                      {isStockEnabled && !isService && stock != null && (
-                        <span className="text-[11px] text-slate-500">
-                          Stock: {Number(stock)}
-                        </span>
-                      )}
                     </div>
-                  </Field>
+                  </td>
+                </tr>
+                <tr className="bg-white hover:bg-blue-50/30">
                   <Field label="Quantity">
                     <input
                       {...decimal("qty")}
@@ -288,7 +284,7 @@ export default function PurchaseItemsTable({
                           onChange={(e) => set("expiryDate", e.target.value)}
                           className={box}
                         />
-                        <ExpiryBadge expiryDate={item.expiryDate} />
+                        <ExpiryBadge expiryDate={item.expiryDate} statusOnly />
                       </Field>
                     </>
                   ) : isBatchEnabled ? (
@@ -427,20 +423,18 @@ export default function PurchaseItemsTable({
                     )}`}
                   >
                     {Number(item.total || 0).toFixed(2)}
-                  </td>
-                  <td aria-label="Action">
-                    <div className="flex items-center justify-center gap-1">
-                      <button
-                        type="button"
-                        aria-label="Remove item"
-                        className="p-1.5 text-red-600"
-                        onClick={() => onRemove(item._id)}
-                      >
-                        <Trash2 className="size-4" />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      className={styles.removeRow}
+                      aria-label={`Remove item ${i + 1}: ${item.name || ""}`}
+                      title="Remove item"
+                      onClick={() => onRemove(item._id)}
+                    >
+                      <Minus aria-hidden="true" />
+                    </button>
                   </td>
                 </tr>
+                </Fragment>
               );
             })}
           </tbody>

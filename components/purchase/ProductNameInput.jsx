@@ -9,7 +9,7 @@ export default function ProductNameInput({
   onType,
   onSelect,
   onCommit,
-  stacked = false,
+  multiline = false,
   placeholder = "Type product name",
 }) {
   const [open, setOpen] = useState(false);
@@ -17,11 +17,11 @@ export default function ProductNameInput({
   const [pos, setPos] = useState({ top: 0, left: 0, width: 280 });
   const inputRef = useRef(null);
   const dirtyRef = useRef(false);
-  const Field = stacked ? "textarea" : "input";
-  const displayValue = stacked ? (value || "").replace(/\s/g, "\n") : value || "";
+  const Field = multiline ? "textarea" : "input";
+  const displayValue = value || "";
 
   useLayoutEffect(() => {
-    if (!stacked) return;
+    if (!multiline) return;
     const field = inputRef.current;
     const resize = () => {
       field.style.height = "auto";
@@ -31,7 +31,7 @@ export default function ProductNameInput({
     const observer = new ResizeObserver(resize);
     observer.observe(field.parentElement);
     return () => observer.disconnect();
-  }, [stacked, displayValue]);
+  }, [multiline, displayValue]);
 
   const text = (value || "").trim();
   const query = text.toLowerCase();
@@ -101,25 +101,20 @@ export default function ProductNameInput({
       <Field
         ref={inputRef}
         value={displayValue}
-        rows={stacked ? 1 : undefined}
-        aria-label={stacked ? "Item name" : undefined}
+        rows={multiline ? 1 : undefined}
+        aria-label={multiline ? "Item name" : undefined}
         onChange={(e) => {
           dirtyRef.current = true;
           setOpen(true);
           setActive(-1);
           const field = e.target;
-          if (stacked) {
-            const { selectionStart, selectionEnd } = field;
-            field.value = field.value.replace(/\s/g, "\n");
-            field.setSelectionRange(selectionStart, selectionEnd);
-          }
-          onType(stacked ? field.value.replace(/\n/g, " ") : field.value);
+          onType(multiline ? field.value.replace(/\n/g, " ") : field.value);
         }}
         onBlur={commit}
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         autoComplete="off"
-        className={stacked ? "w-full resize-none overflow-hidden rounded focus:ring-1 focus:ring-blue-500 focus:outline-none" : "w-full min-w-[200px] h-8 px-2 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"}
+        className={multiline ? "w-full resize-none overflow-hidden rounded focus:ring-1 focus:ring-blue-500 focus:outline-none" : "w-full min-w-[200px] h-8 px-2 text-sm border border-slate-200 rounded-md bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"}
       />
       {open &&
         (list.length > 0 || (text && !exact)) &&

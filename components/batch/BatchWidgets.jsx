@@ -17,7 +17,7 @@ import {
 import { useAuth } from "../../context/AuthContext";
 
 /* ---------- Expiry badge ---------- */
-export function ExpiryBadge({ expiryDate }) {
+export function ExpiryBadge({ expiryDate, statusOnly = false }) {
   const d = daysUntil(expiryDate);
   if (d === null) return null;
   const tone =
@@ -38,7 +38,7 @@ export function ExpiryBadge({ expiryDate }) {
     <span
       className={`inline-block text-[11px] font-medium px-2 py-0.5 rounded-full border ${tone}`}
     >
-      Exp {formatDate(expiryDate)} · {text}
+      {statusOnly ? text : `Exp ${formatDate(expiryDate)} · ${text}`}
     </span>
   );
 }

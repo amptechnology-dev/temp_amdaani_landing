@@ -9,13 +9,13 @@
 }
 .sheet table {
   table-layout: fixed;
-  font-size: clamp(9px, .98cqw, 18px);
+  font-size: clamp(10px, 1.07cqw, 20px);
   font-weight: 600;
   line-height: 1.15;
   color: #101010;
   letter-spacing: -.025em;
 }
-.sheet table thead { background: linear-gradient(#0066c8, #005aba); }
+.sheet table thead { background: var(--color-blue-600); }
 .sheet table thead th {
   position: relative;
   user-select: none;
@@ -43,14 +43,14 @@
   width: 4px;
   height: 14px;
   border-inline: 1px solid #ffffffb0;
-  background: #075bb5;
+  background: var(--color-blue-600);
 }
 .divider:is(:hover, :focus-visible, :active)::after {
   height: 100%;
   background: white;
   box-shadow: 0 0 4px #0052ad;
 }
-.sheet table th[colspan] { height: 2.3em; background: #004fa9; }
+.sheet table th[colspan] { height: 2.3em; }
 .sheet th svg { width: 1.35em; height: 1.35em; margin: 0 auto .45em; stroke-width: 2.8; }
 .sheet th span { color: #ff3727; }
 .sheet th:first-child[rowspan] { border-top-left-radius: 11px; }
@@ -58,7 +58,7 @@
 .sheet tbody tr:last-child td:first-child { border-bottom-left-radius: 11px; }
 .sheet tbody tr:last-child td:last-child { border-bottom-right-radius: 11px; }
 .sheet table tbody td {
-  padding: 7px .16em;
+  padding: 6px .10em;
   height: auto;
   border-color: #d2dbea;
   overflow-wrap: anywhere;
@@ -83,7 +83,17 @@
 }
 .sheet td p { line-height: 2.35em; }
 .sheet td div { min-width: 0; gap: 0; }
+.sheet table .nameRow td { padding: 3px 8px; background: #f3f8ff; }
+.sheet td .itemName { display: flex; align-items: center; gap: .75em; }
+.sheet td .itemName select { width: auto; height: 1.9em; }
+.sheet td .itemName span { white-space: nowrap; }
 .sheet td .itemName textarea {
+  flex: 0 1 auto;
+  min-width: 6ch;
+  width: auto;
+  max-width: 65%;
+  field-sizing: content;
+  background: transparent;
   display: block;
   text-align: left;
   padding: .2em;
@@ -93,8 +103,6 @@
   font-weight: 700;
   line-height: 1.25;
 }
-.sheet td[aria-label="Item Name"] div { margin-top: 0; }
-.sheet td[aria-label="Item Name"] div span { font-size: .86em; }
 .sheet td select[aria-label="Tax type"] {
   padding-inline: 0;
   background: #fff9df;
@@ -118,12 +126,40 @@
 .sheet td button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sheet td[aria-label="Barcode"] input { font-size: .9em; }
 .sheet td[aria-label="Batch No"] button { color: #111; }
-.sheet td[aria-label="Action"] div { justify-content: center; }
-.sheet td[aria-label="Action"] button svg { width: 1.55em; height: 1.55em; }
-.sheet td[aria-label="Action"] button { color: #ff121e; }
-.sheet table td[aria-label="Total"] { font-size: 1.4em; font-weight: 900; color: #003eff; white-space: normal; }
-.sheet td input[type="date"] { font-size: .94em; }
-.sheet td input[type="date"]::-webkit-calendar-picker-indicator { margin: 0; padding: 0; }
+
+
+
+.sheet table td[aria-label="Total"] { position: relative; padding-right: 9px; }
+.sheet td button.removeRow {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translate(70%, -50%);
+  display: grid;
+  place-items: center;
+  width: 22px;
+  max-width: none;
+  height: 22px;
+  padding: 0;
+  border-radius: 50%;
+  background: white;
+  border: 1px solid #fca5a5;
+  color: #dc2626;
+  cursor: pointer;
+}
+.sheet td button.removeRow svg { width: 15px; height: 15px; stroke-width: 3; }
+.sheet td button.removeRow:hover { background: #fee2e2; }
+.sheet table td[aria-label="Total"] { font-size: 1em; font-weight: 800; color: #003eff; white-space: normal; }
+.sheet td input[type="date"] { font-size: .94em; color-scheme: light; }
+.sheet td input[type="date"]::-webkit-calendar-picker-indicator {
+  margin: 0;
+  padding: 0;
+  width: 1.1em;
+  height: 1.1em;
+  opacity: 1;
+  cursor: pointer;
+  filter: brightness(0);
+}
 .sheet td input:focus, .sheet td select:focus {
   position: relative;
   z-index: 2;
