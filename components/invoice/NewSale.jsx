@@ -443,9 +443,7 @@ export default function SalesFlow() {
             p.name?.toLowerCase().trim() === item.name?.toLowerCase().trim() &&
             (p.hsn || "") === (item.hsn || ""),
         );
-        return matchedProduct
-          ? { ...item, _id: matchedProduct._id, product: matchedProduct._id }
-          : item;
+        return matchedProduct ? { ...item, product: matchedProduct._id } : item;
       }),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -666,32 +664,34 @@ export default function SalesFlow() {
 
       setEditInvoiceStoredata(buildEffectiveStoredata(fullInvoice, store));
 
-      // ✅ DB-te discountType kokhono save hoy na, kintu discount value
-      // shomoyi rupee-amount-e save kora thake (creation-er shomoy ei
-      // file-e amra oitai kori). Tai edit-e load korar shomoy discountType
-      // shomoy "amount" dhora — eta CORRECT, karon stored discount shomoy
-      // amount-i, kokhono percent na.
-      // (b) batch fields added
-      const normalizedItems = (fullInvoice.items || []).map((item) => ({
-        _id: item.productId || item._id || `${item.name}-${Math.random()}`,
-        product: item.product ? String(item.product) : undefined,
-        name: item.name,
-        sellingPrice: Number(item.sellingPrice ?? item.price ?? 0),
-        gstRate: Number(item.gstRate ?? 0),
-        isTaxInclusive: item.isTaxInclusive ?? false,
-        discount: Number(item.discount ?? 0),
-        discountType: "amount", // stored discount always in rupees
-        hsn: item.hsn ?? "",
-        unit: item.unit ?? "pcs",
-        mrp: Number(item.mrp ?? 0),
-        qty: Number(item.quantity ?? item.qty ?? 0),
-        // ✅ batch fields
-        batch: item.batch ? String(item.batch) : null,
-        batchNo: item.batchNo || "",
-        mfgDate: item.mfgDate || null,
-        expiryDate: item.expiryDate || null,
-        batchQty: null,
-      }));
+      const usedKeys = new Set();
+      const normalizedItems = (fullInvoice.items || []).map((item, index) => {
+        let key = String(item.productId || item._id || `${item.name}-${index}`);
+        if (usedKeys.has(key)) key = `${key}:${index}`;
+        usedKeys.add(key);
+        const productId = item.product || item.productId;
+
+        return {
+          _id: key,
+          product: productId ? String(productId) : undefined,
+          name: item.name,
+          sellingPrice: Number(item.sellingPrice ?? item.price ?? 0),
+          gstRate: Number(item.gstRate ?? 0),
+          isTaxInclusive: item.isTaxInclusive ?? false,
+          discount: Number(item.discount ?? 0),
+          discountType: "amount", // stored discount always in rupees
+          hsn: item.hsn ?? "",
+          unit: item.unit ?? "pcs",
+          mrp: Number(item.mrp ?? 0),
+          qty: Number(item.quantity ?? item.qty ?? 0),
+          // ✅ batch fields
+          batch: item.batch ? String(item.batch) : null,
+          batchNo: item.batchNo || "",
+          mfgDate: item.mfgDate || null,
+          expiryDate: item.expiryDate || null,
+          batchQty: null,
+        };
+      });
 
       setCartItems(normalizedItems);
       setExistingInvoiceId(fullInvoice._id);
@@ -734,17 +734,19 @@ export default function SalesFlow() {
   };
 
   // (c) addToCart — batch aware
-  const addToCart = (product, batch = null) => {
+  const addToCart = (product, batch = null, merge = false) => {
     setCartItems((prev) => {
       const pid = String(product._id);
       const bid = batch?._id ? String(batch._id) : null;
 
-      // same product + same batch → qty + 1
-      const existing = prev.find(
-        (p) =>
-          String(p.product ?? p._id) === pid &&
-          (p.batch ? String(p.batch) : null) === bid,
-      );
+      // merge shudhu AddItemsPage er jonno; onno shob jaygay notun line hobe
+      const existing =
+        merge &&
+        prev.find(
+          (p) =>
+            String(p.product ?? p._id) === pid &&
+            (p.batch ? String(p.batch) : null) === bid,
+        );
       if (existing)
         return prev.map((p) => (p === existing ? { ...p, qty: p.qty + 1 } : p));
 
@@ -812,11 +814,17 @@ export default function SalesFlow() {
   };
 
   const removeFromCart = (productId) => {
-    setCartItems((prev) =>
-      prev
-        .map((p) => (p._id === productId ? { ...p, qty: p.qty - 1 } : p))
-        .filter((p) => p.qty > 0),
-    );
+    setCartItems((prev) => {
+      const target =
+        [...prev]
+          .reverse()
+          .find((p) => String(p.product ?? p._id) === String(productId)) ||
+        prev.find((p) => p._id === productId);
+      if (!target) return prev;
+      return prev
+        .map((p) => (p === target ? { ...p, qty: p.qty - 1 } : p))
+        .filter((p) => p.qty > 0);
+    });
     hasUserEditedPaid.current = false;
   };
 
@@ -868,10 +876,16 @@ export default function SalesFlow() {
         toast.error(`${expired.name}: batch ${expired.batchNo} has expired`);
         return null;
       }
+      const lines = invoiceCalculations.computedItems;
       const over =
         isStockEnabled &&
-        invoiceCalculations.computedItems.find(
-          (i) => i.batch && i.batchQty != null && i.qty > i.batchQty,
+        lines.find(
+          (i) =>
+            i.batch &&
+            i.batchQty != null &&
+            lines
+              .filter((x) => x.batch === i.batch)
+              .reduce((sum, x) => sum + Number(x.qty || 0), 0) > i.batchQty,
         );
       if (over) {
         toast.error(
@@ -1131,7 +1145,7 @@ export default function SalesFlow() {
       <AddItemsPage
         products={allProducts}
         cartItems={cartItems}
-        onAdd={addToCart}
+        onAdd={(product, batch) => addToCart(product, batch, true)}
         onRemove={removeFromCart}
         onCancel={() => setStep("form")}
         onConfirm={() => setStep("form")}

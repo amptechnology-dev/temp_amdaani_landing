@@ -55,7 +55,7 @@ import {
 import api from "../../utils/api";
 import ProductNameInput from "./ProductNameInput";
 import { toDateInput } from "../../utils/batch";
-import PurchaseItemsTable from "./PurchaseItemsTable";
+import PurchaseItemsTable from "./PurchaseItemsTableWithFocus";
 
 // -------------------------------
 // Payment method options — same as Invoice form
