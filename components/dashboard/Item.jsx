@@ -48,7 +48,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
-
+import useStoreGst from "../../src/hooks/useStoreGst";
 import AddItemFormModal from "../../components/invoice/AddItemFormModal";
 import StockTransactionsPage from "./StockTransactionsPage"; // ✅ NEW — full stock history + adjust page
 
@@ -64,8 +64,18 @@ const SORT_MODES = {
 
 const SORT_CHIPS = [
   { kind: "sort", mode: SORT_MODES.RECENT, label: "Recent", icon: Clock },
-  { kind: "sort", mode: SORT_MODES.TOP_SELLING, label: "Top Selling", icon: Flame },
-  { kind: "sort", mode: SORT_MODES.RESELLING, label: "Re-selling", icon: Repeat },
+  {
+    kind: "sort",
+    mode: SORT_MODES.TOP_SELLING,
+    label: "Top Selling",
+    icon: Flame,
+  },
+  {
+    kind: "sort",
+    mode: SORT_MODES.RESELLING,
+    label: "Re-selling",
+    icon: Repeat,
+  },
 ];
 
 // =========================
@@ -87,7 +97,7 @@ export default function ItemsPage() {
   const currentTheme = themeConfig[theme];
   const queryClient = useQueryClient();
   const { isStockEnabled, hasPermission } = useAuth();
-
+  const { hasGst } = useStoreGst();
   const [page, setPage] = useState(1);
   const [limit, setLimit] = useState(10);
   const [search, setSearch] = useState("");
@@ -120,7 +130,9 @@ export default function ItemsPage() {
       const currentSell = current.sellCount || 0;
       if (currentSell > topSell) return current;
       if (currentSell === topSell)
-        return (current.sellingPrice || 0) > (top.sellingPrice || 0) ? current : top;
+        return (current.sellingPrice || 0) > (top.sellingPrice || 0)
+          ? current
+          : top;
       return top;
     });
   }, [items]);
@@ -134,7 +146,9 @@ export default function ItemsPage() {
   const categoryFiltered = useMemo(() => {
     if (selectedCategory === "all") return searchFiltered;
     return searchFiltered.filter(
-      (item) => (item.category?.name || item.category || "Uncategorised") === selectedCategory
+      (item) =>
+        (item.category?.name || item.category || "Uncategorised") ===
+        selectedCategory,
     );
   }, [searchFiltered, selectedCategory]);
 
@@ -148,7 +162,9 @@ export default function ItemsPage() {
         result.sort((a, b) => (b.sellCount || 0) - (a.sellCount || 0));
         break;
       case SORT_MODES.RESELLING:
-        result = result.filter((item) => (item.sellCount || 0) > 0).sort((a, b) => (b.sellCount || 0) - (a.sellCount || 0));
+        result = result
+          .filter((item) => (item.sellCount || 0) > 0)
+          .sort((a, b) => (b.sellCount || 0) - (a.sellCount || 0));
         break;
       case SORT_MODES.DEFAULT:
       default:
@@ -164,7 +180,11 @@ export default function ItemsPage() {
 
   const allChips = useMemo(() => {
     const categoryNames = [
-      ...new Set(items.map((item) => item.category?.name || item.category || "Uncategorised")),
+      ...new Set(
+        items.map(
+          (item) => item.category?.name || item.category || "Uncategorised",
+        ),
+      ),
     ];
     return [
       { kind: "all", label: "All" },
@@ -174,7 +194,8 @@ export default function ItemsPage() {
   }, [items]);
 
   const isChipActive = (chip) => {
-    if (chip.kind === "all") return sortMode === SORT_MODES.DEFAULT && selectedCategory === "all";
+    if (chip.kind === "all")
+      return sortMode === SORT_MODES.DEFAULT && selectedCategory === "all";
     if (chip.kind === "sort") return sortMode === chip.mode;
     if (chip.kind === "category") return selectedCategory === chip.label;
     return false;
@@ -187,7 +208,9 @@ export default function ItemsPage() {
       return;
     }
     if (chip.kind === "sort") {
-      setSortMode((prev) => (prev === chip.mode ? SORT_MODES.DEFAULT : chip.mode));
+      setSortMode((prev) =>
+        prev === chip.mode ? SORT_MODES.DEFAULT : chip.mode,
+      );
       return;
     }
     if (chip.kind === "category") {
@@ -238,9 +261,14 @@ export default function ItemsPage() {
   };
 
   const formatCurrency = (amount) =>
-    new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(amount || 0);
+    new Intl.NumberFormat("en-IN", {
+      style: "currency",
+      currency: "INR",
+      maximumFractionDigits: 2,
+    }).format(amount || 0);
 
-  const canManageStock = isStockEnabled && hasPermission?.(permissions.CAN_MANAGE_STOCKS);
+  const canManageStock =
+    isStockEnabled && hasPermission?.(permissions.CAN_MANAGE_STOCKS);
 
   const stockColor = (stock) =>
     stock <= 5 ? "#DC2626" : stock <= 20 ? "#F57C00" : "#059669";
@@ -262,10 +290,18 @@ export default function ItemsPage() {
       {/* Header — compact */}
       <div className="flex items-center justify-between mb-3">
         <div>
-          <h1 className={`text-xl md:text-2xl font-bold ${currentTheme.text}`}>Items</h1>
-          <p className={`text-sm ${currentTheme.textSecondary}`}>Manage your inventory items</p>
+          <h1 className={`text-xl md:text-2xl font-bold ${currentTheme.text}`}>
+            Items
+          </h1>
+          <p className={`text-sm ${currentTheme.textSecondary}`}>
+            Manage your inventory items
+          </p>
         </div>
-        <Button onClick={handleAdd} size="sm" className={`text-sm h-9 px-4 ${currentTheme.buttonPrimary}`}>
+        <Button
+          onClick={handleAdd}
+          size="sm"
+          className={`text-sm h-9 px-4 ${currentTheme.buttonPrimary}`}
+        >
           <Plus className="w-4 h-4 mr-1.5" />
           Add Item
         </Button>
@@ -295,7 +331,9 @@ export default function ItemsPage() {
           </SelectTrigger>
           <SelectContent>
             {[10, 25, 50, 100].map((x) => (
-              <SelectItem key={x} value={x} className="text-sm">{x} / page</SelectItem>
+              <SelectItem key={x} value={x} className="text-sm">
+                {x} / page
+              </SelectItem>
             ))}
           </SelectContent>
         </Select>
@@ -308,7 +346,11 @@ export default function ItemsPage() {
           const Icon = chip.icon;
           return (
             <button
-              key={chip.kind === "category" ? `cat-${chip.label}` : `${chip.kind}-${chip.label}`}
+              key={
+                chip.kind === "category"
+                  ? `cat-${chip.label}`
+                  : `${chip.kind}-${chip.label}`
+              }
               onClick={() => handleChipClick(chip)}
               className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-sm font-medium whitespace-nowrap border transition-colors ${
                 active
@@ -339,7 +381,9 @@ export default function ItemsPage() {
             Loading items...
           </div>
         ) : orderedItems.length === 0 ? (
-          <p className="text-center text-sm text-slate-400 py-14">No items found</p>
+          <p className="text-center text-sm text-slate-400 py-14">
+            No items found
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm border-collapse">
@@ -347,13 +391,19 @@ export default function ItemsPage() {
                 <tr className="bg-slate-50 text-slate-500 text-xs uppercase tracking-wide border-b border-slate-200">
                   <th className="text-left font-semibold px-3 py-2 w-8">#</th>
                   <th className="text-left font-semibold px-3 py-2">Item</th>
-                  <th className="text-left font-semibold px-3 py-2">Category</th>
+                  <th className="text-left font-semibold px-3 py-2">
+                    Category
+                  </th>
                   {isStockEnabled && (
-                    <th className="text-right font-semibold px-3 py-2">Stock</th>
+                    <th className="text-right font-semibold px-3 py-2">
+                      Stock
+                    </th>
                   )}
                   <th className="text-right font-semibold px-3 py-2">Price</th>
                   <th className="text-right font-semibold px-3 py-2">Sold</th>
-                  <th className="text-center font-semibold px-3 py-2 w-24">Actions</th>
+                  <th className="text-center font-semibold px-3 py-2 w-24">
+                    Actions
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -396,8 +446,11 @@ export default function ItemsPage() {
                           <span className="font-medium text-slate-800 capitalize truncate text-sm">
                             {item.name}
                           </span>
-                          {item.hsn && (
-                            <Badge variant="outline" className="text-[10px] px-1.5 py-0.5 shrink-0">
+                          {hasGst && item.hsn && (
+                            <Badge
+                              variant="outline"
+                              className="text-[10px] px-1.5 py-0.5 shrink-0"
+                            >
                               HSN {item.hsn}
                             </Badge>
                           )}
@@ -405,7 +458,10 @@ export default function ItemsPage() {
                       </td>
 
                       <td className="px-3 py-2 text-slate-500 text-sm capitalize align-middle whitespace-nowrap">
-                        {(item.category?.name || item.category || "Uncategorised")} · {item.unit}
+                        {item.category?.name ||
+                          item.category ||
+                          "Uncategorised"}{" "}
+                        · {item.unit}
                       </td>
 
                       {isStockEnabled && (
@@ -415,7 +471,10 @@ export default function ItemsPage() {
                               Service
                             </Badge>
                           ) : (
-                            <span className="font-bold text-sm" style={{ color: sColor }}>
+                            <span
+                              className="font-bold text-sm"
+                              style={{ color: sColor }}
+                            >
                               {stock}
                             </span>
                           )}
@@ -446,7 +505,10 @@ export default function ItemsPage() {
                         </span>
                       </td>
 
-                      <td className="px-3 py-2 align-middle" onClick={(e) => e.stopPropagation()}>
+                      <td
+                        className="px-3 py-2 align-middle"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         <div className="flex items-center justify-center gap-1.5">
                           {canManageStock && !isService && (
                             <button
@@ -459,12 +521,19 @@ export default function ItemsPage() {
                           )}
                           <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                              <Button variant="ghost" size="sm" className="h-7 w-7 p-0">
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                className="h-7 w-7 p-0"
+                              >
                                 <MoreVertical className="w-4 h-4" />
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => handleEdit(item)} className="text-sm">
+                              <DropdownMenuItem
+                                onClick={() => handleEdit(item)}
+                                className="text-sm"
+                              >
                                 <Edit className="w-4 h-4 mr-2" />
                                 Edit
                               </DropdownMenuItem>
@@ -490,11 +559,25 @@ export default function ItemsPage() {
 
       {/* Pagination — compact */}
       <div className="flex justify-between items-center mt-3">
-        <Button variant="outline" size="sm" className="text-sm h-9" disabled={page === 1} onClick={() => setPage((p) => p - 1)}>
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-sm h-9"
+          disabled={page === 1}
+          onClick={() => setPage((p) => p - 1)}
+        >
           Previous
         </Button>
-        <p className="text-sm text-slate-500">Page {page} of {totalPages}</p>
-        <Button variant="outline" size="sm" className="text-sm h-9" disabled={page === totalPages} onClick={() => setPage((p) => p + 1)}>
+        <p className="text-sm text-slate-500">
+          Page {page} of {totalPages}
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          className="text-sm h-9"
+          disabled={page === totalPages}
+          onClick={() => setPage((p) => p + 1)}
+        >
           Next
         </Button>
       </div>
@@ -509,11 +592,17 @@ export default function ItemsPage() {
         editItem={selectedItem}
       />
 
-      <AlertDialog open={isDeleteDialogOpen} onOpenChange={setIsDeleteDialogOpen}>
+      <AlertDialog
+        open={isDeleteDialogOpen}
+        onOpenChange={setIsDeleteDialogOpen}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <h2 className="text-lg font-bold">Delete Item</h2>
-            <p className="text-sm">Are you sure you want to delete <strong>{selectedItem?.name}</strong>?</p>
+            <p className="text-sm">
+              Are you sure you want to delete{" "}
+              <strong>{selectedItem?.name}</strong>?
+            </p>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>

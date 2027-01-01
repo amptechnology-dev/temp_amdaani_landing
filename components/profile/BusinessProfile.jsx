@@ -50,6 +50,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 import api from "../../utils/api";
 import { useAuth } from "../../context/AuthContext";
+import { useQueryClient } from "@tanstack/react-query";
 
 const TermsEditor = dynamic(
   () => import("../../components/dashboard/TermsEditor"),
@@ -335,7 +336,7 @@ const FIELD_MAPPINGS = {
 
 export default function BusinessProfile() {
   const { isStaff } = useAuth();
-
+  const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState("basic");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -549,6 +550,7 @@ export default function BusinessProfile() {
 
       if (res.success) {
         toast.success("Profile updated successfully");
+        queryClient.invalidateQueries({ queryKey: ["store-gst"] });
         await fetchProfileData();
       } else {
         toast.error(getApiErrorMessage(res, "Failed to update profile"));

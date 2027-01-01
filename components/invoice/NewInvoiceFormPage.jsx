@@ -1566,20 +1566,22 @@ export default function NewInvoiceFormPage({
                 )}
               </div>
 
-              <div className="relative">
-                <FileText className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
-                <input
-                  value={customerForm.gstNumber}
-                  onChange={(e) =>
-                    setCustomerForm((prev) => ({
-                      ...prev,
-                      gstNumber: e.target.value.toUpperCase(),
-                    }))
-                  }
-                  placeholder="GSTIN (optional)"
-                  className={inputClass}
-                />
-              </div>
+              {isGstInvoice && (
+                <div className="relative">
+                  <FileText className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
+                  <input
+                    value={customerForm.gstNumber}
+                    onChange={(e) =>
+                      setCustomerForm((prev) => ({
+                        ...prev,
+                        gstNumber: e.target.value.toUpperCase(),
+                      }))
+                    }
+                    placeholder="GSTIN (optional)"
+                    className={inputClass}
+                  />
+                </div>
+              )}
 
               <div className="relative">
                 <MapPin className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400" />
@@ -1695,9 +1697,11 @@ export default function NewInvoiceFormPage({
                   <th className="text-left font-semibold px-3 py-2.5 border-b border-blue-100">
                     Product
                   </th>
-                  <th className="text-left font-semibold px-3 py-2.5 border-b border-blue-100 w-20">
-                    HSN
-                  </th>
+                  {isGstInvoice && (
+                    <th className="text-left font-semibold px-3 py-2.5 border-b border-blue-100 w-20">
+                      HSN
+                    </th>
+                  )}
                   <th className="text-left font-semibold px-3 py-2.5 border-b border-blue-100 w-16">
                     Unit
                   </th>
@@ -1710,9 +1714,11 @@ export default function NewInvoiceFormPage({
                   <th className="text-center font-semibold px-3 py-2.5 border-b border-blue-100 w-32">
                     Discount
                   </th>
-                  <th className="text-right font-semibold px-3 py-2.5 border-b border-blue-100 w-16">
-                    GST%
-                  </th>
+                  {isGstInvoice && (
+                    <th className="text-right font-semibold px-3 py-2.5 border-b border-blue-100 w-16">
+                      GST%
+                    </th>
+                  )}
                   {isMrpEnabled && (
                     <th className="text-right font-semibold px-3 py-2.5 border-b border-blue-100 w-24">
                       MRP
@@ -1745,8 +1751,8 @@ export default function NewInvoiceFormPage({
                         <div>{item.name}</div>
                         <ItemCalcInfo
                           price={item.price ?? item.sellingPrice}
-                          gstRate={item.gstRate}
-                          inclusive={item.isTaxInclusive}
+                          gstRate={isGstInvoice ? item.gstRate : 0}
+                          inclusive={isGstInvoice && item.isTaxInclusive}
                           qty={item.qty}
                           total={item.total}
                           stock={
@@ -1797,9 +1803,11 @@ export default function NewInvoiceFormPage({
                           </div>
                         )}
                       </td>
-                      <td className="px-3 py-1.5 border-b border-slate-100 text-slate-500">
-                        {item.hsn || "-"}
-                      </td>
+                      {isGstInvoice && (
+                        <td className="px-3 py-1.5 border-b border-slate-100 text-slate-500">
+                          {item.hsn || "-"}
+                        </td>
+                      )}
                       <td className="px-3 py-1.5 border-b border-slate-100 text-slate-500">
                         {item.unit || "Pcs"}
                       </td>
@@ -1856,9 +1864,11 @@ export default function NewInvoiceFormPage({
                           </button>
                         </div>
                       </td>
-                      <td className="px-3 py-1.5 border-b border-slate-100 text-right text-slate-500">
-                        {item.gstRate || 0}%
-                      </td>
+                      {isGstInvoice && (
+                        <td className="px-3 py-1.5 border-b border-slate-100 text-right text-slate-500">
+                          {item.gstRate || 0}%
+                        </td>
+                      )}
                       {isMrpEnabled && (
                         <td className="px-3 py-1.5 border-b border-slate-100 text-right text-slate-600">
                           {Number(item.mrp) > 0
@@ -1912,7 +1922,7 @@ export default function NewInvoiceFormPage({
                     />
                   </td>
                   <td
-                    colSpan={isMrpEnabled ? 9 : 8}
+                    colSpan={(isMrpEnabled ? 9 : 8) - (isGstInvoice ? 0 : 2)}
                     className="px-3 py-2.5"
                   ></td>
                 </tr>
@@ -2078,7 +2088,7 @@ export default function NewInvoiceFormPage({
                         </span>
                       </div>
 
-                      {hasIgst ? (
+                      {!isGstInvoice ? null : hasIgst ? (
                         <div className="flex items-center justify-between">
                           <span className="text-sm text-slate-500">IGST</span>
                           <span className="text-sm font-semibold text-slate-800">

@@ -65,6 +65,8 @@ export const generateReferenceInvoiceHTML = ({
   documentType = "sale",
 }) => {
   const purchase = documentType === "purchase";
+  const showGstin =
+    purchase || Boolean(String(storedata.gstNumber || "").trim());
   const isA4 = pageFormat === "a4";
   const paperHeight = isA4 ? 297 : 148;
   const baseRowArea = isA4 ? 175.3 : 33.8;
@@ -632,13 +634,13 @@ export const generateReferenceInvoiceHTML = ({
       }
 ${
   isA4
-    ? `      <header class="heading">${storedata.logoUrl ? `<img class="logo" src="${esc(storedata.logoUrl)}" onerror="this.style.visibility='hidden'">` : ""}<div class="company"><h1>${esc(company.toUpperCase())}</h1><p>${esc(storedata.tagline || "")}</p><p>${esc(address)}</p><p>Contact: ${esc(contactLine(storedata))} &nbsp;|&nbsp; GSTIN: ${esc(storedata.gstNumber || "-")}</p></div><div class="doc-title">${title}</div>${isFreePlan ? `<div class="brand">Powered by ${esc(appBrand.name || "AMDAANI")}</div>` : ""}<div class="status ${esc(status)}">${esc(status)}</div></header>
+    ? `      <header class="heading">${storedata.logoUrl ? `<img class="logo" src="${esc(storedata.logoUrl)}" onerror="this.style.visibility='hidden'">` : ""}<div class="company"><h1>${esc(company.toUpperCase())}</h1><p>${esc(storedata.tagline || "")}</p><p>${esc(address)}</p><p>Contact: ${esc(contactLine(storedata))}${showGstin ? ` &nbsp;|&nbsp; GSTIN: ${esc(storedata.gstNumber || "-")}` : ""}</p></div><div class="doc-title">${title}</div>${isFreePlan ? `<div class="brand">Powered by ${esc(appBrand.name || "AMDAANI")}</div>` : ""}<div class="status ${esc(status)}">${esc(status)}</div></header>
       <div class="info">
       ${section("INVOICE DETAILS", `<p><b>Invoice No:<br>${esc(invoiceNumber)}</b></p><p>Invoice Date: ${format(invoiceDay, "dd-MMM-yyyy")}</p> ${ewb ? `<p>E-way Bill No:<br><b>${esc(ewb.ewayBillNo)}</b></p>${ewb.vehicleNo ? `<p>Vehicle: ${esc(ewb.vehicleNo)}</p>` : ""}` : ""}`)}
 `
     : `      <div class="document-bar"><div class="doc-title">${title}</div><div class="status ${esc(status)}">${esc(status)}</div></div>
       <div class="info">
-      ${section("COMPANY DETAILS", `<div class="company-identity">${storedata.logoUrl ? `<img class="logo" src="${esc(storedata.logoUrl)}" alt="Company logo">` : ""}<div class="company"><h1>${esc(company.toUpperCase())}</h1><p>${esc(storedata.tagline || "")}</p></div></div><p>${splitAddress(address)}</p><p>Contact: ${esc(contactLine(storedata))}</p><p>GSTIN: ${esc(storedata.gstNumber || "-")}</p>`, "company-panel")}
+      ${section("COMPANY DETAILS", `<div class="company-identity">${storedata.logoUrl ? `<img class="logo" src="${esc(storedata.logoUrl)}" alt="Company logo">` : ""}<div class="company"><h1>${esc(company.toUpperCase())}</h1><p>${esc(storedata.tagline || "")}</p></div></div><p>${splitAddress(address)}</p><p>Contact: ${esc(contactLine(storedata))}</p>${showGstin ? `<p>GSTIN: ${esc(storedata.gstNumber || "-")}</p>` : ""}`, "company-panel")}
 `
 }
             ${section(
@@ -649,7 +651,7 @@ ${
                 deliveryAddress
                   ? `<p>Delivery Address: ${esc(deliveryAddress)}</p>`
                   : ""
-              }<p>Contact: ${esc(partyPhone)}</p><p>GSTIN: ${esc(partyGst)}</p>`,
+              }<p>Contact: ${esc(partyPhone)}</p>${showGstin ? `<p>GSTIN: ${esc(partyGst)}</p>` : ""}`,
             )}
       ${section(
         "SCAN &amp; PAY",

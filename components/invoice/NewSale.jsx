@@ -12,6 +12,7 @@ import NewInvoiceFormPage from "./NewInvoiceFormPage";
 import AddItemsPage from "./AddItemsPage";
 import NegativeStockDialog from "./NegativeStockDialog";
 import BatchRequiredDialog from "./BatchRequiredDialog";
+import useStoreGst from "../../src/hooks/useStoreGst";
 
 const showApiError = (err, fallback) => {
   const data = err?.response?.data || err?.data || err;
@@ -99,7 +100,9 @@ export default function SalesFlow() {
   const [invoiceRefreshKey, setInvoiceRefreshKey] = useState(0);
 
   const [invoiceNumber, setInvoiceNumber] = useState("");
-  const [isGstInvoice, setIsGstInvoice] = useState(true);
+  const { hasGst } = useStoreGst();
+  const [gstInvoiceChoice, setIsGstInvoice] = useState(true);
+  const isGstInvoice = hasGst && gstInvoiceChoice;
 
   const [allProducts, setAllProducts] = useState([]);
   const [selectedCustomer, setSelectedCustomer] = useState(null);
@@ -911,8 +914,8 @@ export default function SalesFlow() {
           hsn: item.hsn || "",
           unit: item.unit || "PCS",
           sellingPrice: item.price,
-          gstRate: item.gstRate,
-          isTaxInclusive: !!item.isTaxInclusive,
+          gstRate: hasGst ? item.gstRate : 0,
+          isTaxInclusive: hasGst ? !!item.isTaxInclusive : false,
           quantity: item.qty,
           discount: item.discountInRupees,
           discountType: "amount",

@@ -57,7 +57,7 @@ import {
   AlertDialogCancel,
   AlertDialogAction,
 } from "@/components/ui/alert-dialog";
-
+import useStoreGst from "../../src/hooks/useStoreGst";
 import { generateInvoiceHTML } from "../../utils/invoiceTemplate";
 import { useUSBThermalPrinter } from "../../src/hooks/useUSBThermalPrinter";
 import {
@@ -110,7 +110,7 @@ export default function InvoiceListPage({
   onEditInvoice,
 }) {
   const auth = useAuth();
-  // ✅ Create/Update preview (SalesFlow) jei flag use kore, list-eo seta-i
+  const { hasGst } = useStoreGst();
   const isMrpEnabled = Boolean(auth?.isMrpEnabled);
   const contextStoredata =
     auth?.storedata || auth?.store || auth?.storeData || null;
@@ -1142,12 +1142,14 @@ export default function InvoiceListPage({
                         <span className="font-medium text-slate-800 truncate text-sm">
                           {inv.customerName || "No Customer Found"}
                         </span>
-                        <Badge
-                          variant="outline"
-                          className="text-[10px] px-1.5 py-0.5 shrink-0"
-                        >
-                          {inv.type === "gst" ? "GST" : "Non-GST"}
-                        </Badge>
+                        {hasGst && (
+                          <Badge
+                            variant="outline"
+                            className="text-[10px] px-1.5 py-0.5 shrink-0"
+                          >
+                            {inv.type === "gst" ? "GST" : "Non-GST"}
+                          </Badge>
+                        )}
                         {inv.ewayBill?.status === "active" && (
                           <Badge className="text-[10px] px-1.5 py-0.5 shrink-0 bg-emerald-600 text-white">
                             EWB

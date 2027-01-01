@@ -68,6 +68,7 @@ import {
 } from "../../utils/batch";
 import { showApiError } from "../../utils/apiError";
 import { UNITS, findUnit } from "../../utils/units";
+import useStoreGst from "../../src/hooks/useStoreGst";
 
 const COMMON_GST_RATES = [0, 0.25, 3, 5, 12, 18, 28, 40];
 
@@ -212,7 +213,14 @@ const toRate = (v) =>
 const taxOption = (inclusive) => (inclusive ? TAX_OPTIONS[0] : TAX_OPTIONS[1]);
 
 // One batch only: looks like a normal price entry
-function SingleBatchFields({ row, update, productId, isMrpEnabled, onAdd }) {
+function SingleBatchFields({
+  row,
+  update,
+  productId,
+  isMrpEnabled,
+  onAdd,
+  hasGst,
+}) {
   const set = (patch) => update(row._key, patch);
   const subTitle =
     "text-[11px] font-bold tracking-wide text-slate-400 uppercase";
@@ -231,7 +239,13 @@ function SingleBatchFields({ row, update, productId, isMrpEnabled, onAdd }) {
     </div>
   );
 
-  const priceInput = (key, label, placeholder, inclusiveKey) => (
+  const priceInput = (
+    key,
+    label,
+    placeholder,
+    inclusiveKey,
+    showTax = true,
+  ) => (
     <div>
       <Label>{label}</Label>
       <div className="flex gap-2 mt-0.5">
@@ -242,10 +256,12 @@ function SingleBatchFields({ row, update, productId, isMrpEnabled, onAdd }) {
           placeholder={placeholder}
           className="flex-1 h-9"
         />
-        <TaxOptionSection
-          value={taxOption(row[inclusiveKey])}
-          onChange={(o) => set({ [inclusiveKey]: o.id === "with_tax" })}
-        />
+        {showTax && (
+          <TaxOptionSection
+            value={taxOption(row[inclusiveKey])}
+            onChange={(o) => set({ [inclusiveKey]: o.id === "with_tax" })}
+          />
+        )}
       </div>
     </div>
   );
@@ -281,11 +297,14 @@ function SingleBatchFields({ row, update, productId, isMrpEnabled, onAdd }) {
           "Sales Price *",
           "Enter sales price",
           "isTaxInclusive",
+          hasGst,
         )}
-        <TaxRateSection
-          value={toRate(row.gstRate)}
-          onChange={(o) => set({ gstRate: String(o.rate) })}
-        />
+        {hasGst && (
+          <TaxRateSection
+            value={toRate(row.gstRate)}
+            onChange={(o) => set({ gstRate: String(o.rate) })}
+          />
+        )}
         <div>
           <Label>Discount</Label>
           <div className="flex gap-2 mt-0.5">
@@ -366,7 +385,14 @@ function SingleBatchFields({ row, update, productId, isMrpEnabled, onAdd }) {
   );
 }
 
-function BatchRowsSection({ rows, onChange, productId, isMrpEnabled, onAdd }) {
+function BatchRowsSection({
+  rows,
+  onChange,
+  productId,
+  isMrpEnabled,
+  onAdd,
+  hasGst,
+}) {
   const [expanded, setExpanded] = useState({});
   const hasFocus = rows.some((r) => r.isFocused);
 
@@ -407,6 +433,7 @@ function BatchRowsSection({ rows, onChange, productId, isMrpEnabled, onAdd }) {
         productId={productId}
         isMrpEnabled={isMrpEnabled}
         onAdd={onAdd}
+        hasGst={hasGst}
       />
     );
   }
@@ -547,21 +574,27 @@ function BatchRowsSection({ rows, onChange, productId, isMrpEnabled, onAdd }) {
                     </div>
 
                     {numberField(r, "sellingPrice", "Sales Price *")}
-                    <div>
-                      <label className={labelCls}>Sales GST %</label>
-                      <GstSelect
-                        value={r.gstRate}
-                        onChange={(v) => update(r._key, { gstRate: v })}
-                        className={fieldCls}
-                      />
-                    </div>
-                    <div>
-                      <label className={labelCls}>Sales Tax</label>
-                      <InclToggle
-                        value={r.isTaxInclusive}
-                        onChange={(v) => update(r._key, { isTaxInclusive: v })}
-                      />
-                    </div>
+                    {hasGst && (
+                      <>
+                        <div>
+                          <label className={labelCls}>Sales GST %</label>
+                          <GstSelect
+                            value={r.gstRate}
+                            onChange={(v) => update(r._key, { gstRate: v })}
+                            className={fieldCls}
+                          />
+                        </div>
+                        <div>
+                          <label className={labelCls}>Sales Tax</label>
+                          <InclToggle
+                            value={r.isTaxInclusive}
+                            onChange={(v) =>
+                              update(r._key, { isTaxInclusive: v })
+                            }
+                          />
+                        </div>
+                      </>
+                    )}
 
                     {numberField(r, "discountValue", "Discount")}
                     <div>
@@ -1070,7 +1103,7 @@ export function CategorySection({ value, onChange }) {
   );
 }
 
-function HsnCodeSection({ value, gstRate, onHsnSelect, onHsnUpdate }) {
+function HsnCodeSection({ value, gstRate, onHsnSelect, onHsnUpdate, hidden }) {
   const [hsnCodes, setHsnCodes] = useState([]);
   const [loading, setLoading] = useState(false);
   const [open, setOpen] = useState(false);
@@ -1220,6 +1253,8 @@ function HsnCodeSection({ value, gstRate, onHsnSelect, onHsnUpdate }) {
       setSaving(false);
     }
   };
+
+  if (hidden) return null;
 
   return (
     <div>
@@ -1760,7 +1795,7 @@ export default function AddItemFormModal({
 }) {
   const isEditMode = Boolean(editItem);
   const { storeSettings, isStockEnabled } = useAuth();
-  // MRP is always available in the item form; the setting only controls the sale bill
+  const { hasGst } = useStoreGst();
   const isMrpEnabled = true;
   const isBarcodeEnabled = Boolean(storeSettings?.batchTracking);
   const isBatchEnabled =
@@ -2038,7 +2073,7 @@ export default function AddItemFormModal({
       const taxValidationErrors = useBatch
         ? {}
         : validateTaxRates({
-            salesTaxOption: selectedTaxOption,
+            salesTaxOption: hasGst ? selectedTaxOption : null,
             salesTaxRate: selectedTaxRate,
             purchaseTaxOption: selectedPurchaseTaxOption,
             purchaseTaxRate: selectedPurchaseTaxRate,
@@ -2104,7 +2139,7 @@ export default function AddItemFormModal({
       for (const [i, r] of batchRows.entries()) {
         let error = "";
         if (!(Number(r.sellingPrice) > 0)) error = "Sales price is required";
-        else if (r.isTaxInclusive && r.gstRate === "")
+        else if (hasGst && r.isTaxInclusive && r.gstRate === "")
           error = "Select sales GST rate";
         else if (r.isPurchaseTaxInclusive && r.purchaseGstRate === "")
           error = "Select purchase GST rate";
@@ -2137,8 +2172,8 @@ export default function AddItemFormModal({
           purchaseGstRate: Number(r.purchaseGstRate) || 0,
           isPurchaseTaxInclusive: r.isPurchaseTaxInclusive,
           sellingPrice: price,
-          gstRate: Number(r.gstRate) || 0,
-          isTaxInclusive: r.isTaxInclusive,
+          gstRate: hasGst ? Number(r.gstRate) || 0 : 0,
+          isTaxInclusive: hasGst ? r.isTaxInclusive : false,
           discountType: r.discountType,
           discountPrice: isPct
             ? Number(((price * input) / 100).toFixed(2))
@@ -2165,8 +2200,9 @@ export default function AddItemFormModal({
         ...(isMrpEnabled && !useBatch
           ? { mrp: Number(values.mrp) > 0 ? Number(values.mrp) : null }
           : {}),
-        gstRate: selectedTaxRate?.rate ? Number(selectedTaxRate.rate) : 0,
-        isTaxInclusive: selectedTaxOption?.id === "with_tax",
+        gstRate:
+          hasGst && selectedTaxRate?.rate ? Number(selectedTaxRate.rate) : 0,
+        isTaxInclusive: hasGst && selectedTaxOption?.id === "with_tax",
         discountPrice: discountValue,
         discountType: values.discountType,
         discountPercentage,
@@ -2334,7 +2370,11 @@ export default function AddItemFormModal({
                   </div>
 
                   {/* ---- Item basic fields (single clean row) ---- */}
-                  <div className="grid grid-cols-1 sm:grid-cols-5 gap-2">
+                  <div
+                    className={`grid grid-cols-1 gap-2 ${
+                      hasGst ? "sm:grid-cols-5" : "sm:grid-cols-4"
+                    }`}
+                  >
                     <div className="sm:col-span-2">
                       <Label>Item Name *</Label>
                       <Input
@@ -2369,6 +2409,7 @@ export default function AddItemFormModal({
                     />
 
                     <HsnCodeSection
+                      hidden={!hasGst}
                       value={values.hsnCode}
                       gstRate={selectedTaxRate?.rate}
                       onHsnUpdate={(hsn) => {
@@ -2587,10 +2628,12 @@ export default function AddItemFormModal({
                                 type="number"
                                 className="flex-1 h-9"
                               />
-                              <TaxOptionSection
-                                value={selectedTaxOption}
-                                onChange={setSelectedTaxOption}
-                              />
+                              {hasGst && (
+                                <TaxOptionSection
+                                  value={selectedTaxOption}
+                                  onChange={setSelectedTaxOption}
+                                />
+                              )}
                             </div>
                             {touched.salesPrice && errors.salesPrice && (
                               <p className="text-xs text-red-500 mt-1">
@@ -2599,11 +2642,13 @@ export default function AddItemFormModal({
                             )}
                           </div>
 
-                          <TaxRateSection
-                            value={selectedTaxRate}
-                            onChange={setSelectedTaxRate}
-                            error={taxErrors.salesTaxRate}
-                          />
+                          {hasGst && (
+                            <TaxRateSection
+                              value={selectedTaxRate}
+                              onChange={setSelectedTaxRate}
+                              error={taxErrors.salesTaxRate}
+                            />
+                          )}
 
                           <div>
                             <Label>Discount</Label>
@@ -2701,6 +2746,7 @@ export default function AddItemFormModal({
                       onAdd={addBatch}
                       productId={activeItem?._id}
                       isMrpEnabled={isMrpEnabled}
+                      hasGst={hasGst}
                     />
                   )}
 
